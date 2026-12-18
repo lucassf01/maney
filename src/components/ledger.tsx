@@ -32,6 +32,9 @@ import {
   isRecurrenceLastMonth,
   monthLabel,
   renewRecurrence,
+  categoryFamily,
+  categoryLabel,
+  categoryOptions,
 } from "@/lib/finance";
 import { exportEntries } from "@/lib/csv";
 import { useFinance } from "./provider";
@@ -269,7 +272,7 @@ export function EntryTable({
                 </span>
               </td>
               <td className="category-cell">
-                {data.categories.find((c) => c.id === e.categoryId)?.name ??
+                {categoryLabel(data.categories, e.categoryId) ??
                   "Sem categoria"}
               </td>
               <td>
@@ -323,6 +326,8 @@ export function Ledger({ direction }: { direction: Direction }) {
     (e) =>
       e.direction === direction && (allMonths || inPeriod(e.dueDate, period)),
   );
+  // Filtering by a parent category also includes its subcategories.
+  const categoryIds = categoryFamily(data.categories, category);
   const visible = useMemo(
     () =>
       monthEntries
@@ -331,7 +336,7 @@ export function Ledger({ direction }: { direction: Direction }) {
             `${e.description} ${data.contacts.find((c) => c.id === e.contactId)?.name ?? ""}`
               .toLocaleLowerCase("pt-BR")
               .includes(search.toLocaleLowerCase("pt-BR")) &&
-            (!category || e.categoryId === category) &&
+            (!category || categoryIds.has(e.categoryId)) &&
             (!contact || e.contactId === contact) &&
             (!dollarOnly || e.currency === "USD") &&
             (filterStatus === "all"
@@ -352,6 +357,7 @@ export function Ledger({ direction }: { direction: Direction }) {
       data.contacts,
       search,
       category,
+      categoryIds,
       contact,
       dollarOnly,
       filterStatus,
@@ -518,13 +524,14 @@ export function Ledger({ direction }: { direction: Direction }) {
                 onChange={(e) => reset(() => setCategory(e.target.value))}
               >
                 <option value="">Todas as categorias</option>
-                {data.categories
-                  .filter((c) => c.direction === direction)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                {categoryOptions(
+                  data.categories,
+                  (c) => c.direction === direction,
+                ).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
               </select>
               <select
                 aria-label="Filtrar contato"
@@ -598,13 +605,14 @@ export function Ledger({ direction }: { direction: Direction }) {
                 }}
               >
                 <option value="">Alterar categoria…</option>
-                {data.categories
-                  .filter((c) => c.direction === direction && !c.archived)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                {categoryOptions(
+                  data.categories,
+                  (c) => c.direction === direction && !c.archived,
+                ).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
               </select>
               <button
                 className="text-button"

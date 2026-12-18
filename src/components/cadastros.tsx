@@ -15,6 +15,8 @@ import {
 import {
   accountBalance,
   audit,
+  categoryLabel,
+  categoryTree,
   type Account,
   type Category,
   type Contact,
@@ -58,13 +60,26 @@ export function Cadastros({ kind }: { kind: Kind }) {
       "Nova categoria",
     ],
   }[kind];
-  const items = data[kind].filter(
+  const term = search.toLocaleLowerCase("pt-BR");
+  const filtered = data[kind].filter(
     (x) =>
-      x.name
+      (kind === "categories"
+        ? (categoryLabel(data.categories, x.id) ?? x.name)
+        : x.name
+      )
         .toLocaleLowerCase("pt-BR")
-        .includes(search.toLocaleLowerCase("pt-BR")) &&
+        .includes(term) &&
       (archived || !x.archived),
   );
+  // Categories render as a tree: parents first, each followed by its subcategories.
+  const rows =
+    kind === "categories"
+      ? categoryTree(filtered as Category[]).map(({ category, depth }) => ({
+          item: category as Contact | Category | Account,
+          depth,
+        }))
+      : filtered.map((item) => ({ item, depth: 0 }));
+  const items = rows.map((r) => r.item);
   const selectedContact = data.contacts.find((c) => c.id === contactId),
     contactEntries = data.entries.filter((e) => e.contactId === contactId);
   const directGroups = ["revenue", "deductions", "direct"];
@@ -88,6 +103,25 @@ export function Cadastros({ kind }: { kind: Kind }) {
   async function archive(id: string) {
     await update((d) => {
       const item = d[kind].find((x) => x.id === id)!;
+      if (kind === "categories") {
+        const category = item as Category,
+          parent = d.categories.find((c) => c.id === category.parentId);
+        if (category.archived && parent?.archived)
+          throw new Error(
+            `Reative a categoria “${parent.name}” antes de reativar esta subcategoria.`,
+          );
+        // Archiving a parent also archives its subcategories.
+        return {
+          ...d,
+          categories: d.categories.map((c) =>
+            c.id === id
+              ? { ...c, archived: !c.archived }
+              : !category.archived && c.parentId === id
+                ? { ...c, archived: true }
+                : c,
+          ),
+        };
+      }
       if (
         !item.archived &&
         kind === "accounts" &&
@@ -197,8 +231,11 @@ export function Cadastros({ kind }: { kind: Kind }) {
                 </tr>
               </thead>
               <tbody>
-                {items.map((item) => (
-                  <tr key={item.id}>
+                {rows.map(({ item, depth }) => (
+                  <tr
+                    key={item.id}
+                    className={depth ? "subcategory-row" : undefined}
+                  >
                     <td>
                       <button
                         className="row-title"
@@ -208,7 +245,10 @@ export function Cadastros({ kind }: { kind: Kind }) {
                             : setEdit(item.id)
                         }
                       >
-                        {item.name}
+                        {kind === "categories" && depth === 0
+                          ? (categoryLabel(data.categories, item.id) ??
+                            item.name)
+                          : item.name}
                       </button>
                     </td>
                     <td>
@@ -240,6 +280,19 @@ export function Cadastros({ kind }: { kind: Kind }) {
                     </td>
                     <td>
                       <div className="row-actions">
+                        {kind === "categories" &&
+                          !(item as Category).parentId &&
+                          !item.archived && (
+                            <button
+                              className="button small"
+                              aria-label={`Nova subcategoria em ${item.name}`}
+                              title="Nova subcategoria"
+                              onClick={() => setEdit(`new:${item.id}`)}
+                            >
+                              <Plus size={13} />
+                              Subcategoria
+                            </button>
+                          )}
                         <button
                           className="button small"
                           onClick={() => setEdit(item.id)}
@@ -270,7 +323,11 @@ export function Cadastros({ kind }: { kind: Kind }) {
         )}
         <div className="table-footer">
           <span>{items.length} cadastro(s)</span>
-          <span>Arquivar preserva o histórico financeiro.</span>
+          <span>
+            {kind === "categories"
+              ? "Subcategorias herdam o tipo e o grupo da DRE da categoria pai."
+              : "Arquivar preserva o histórico financeiro."}
+          </span>
         </div>
       </section>
       {kind === "accounts" && data.transfers.length > 0 && (
@@ -341,7 +398,8 @@ export function Cadastros({ kind }: { kind: Kind }) {
         <EntityEditor
           key={edit}
           kind={kind}
-          id={edit}
+          id={edit.startsWith("new:") ? "new" : edit}
+          parentId={edit.startsWith("new:") ? edit.slice(4) : undefined}
           onClose={() => setEdit(null)}
         />
       )}
@@ -448,21 +506,38 @@ function ContactHistory({
 function EntityEditor({
   kind,
   id,
+  parentId: initialParentId,
   onClose,
 }: {
   kind: Kind;
   id: string;
+  parentId?: string;
   onClose: () => void;
 }) {
   const { data, update, busy } = useFinance(),
     [error, setError] = useState("");
   const item = data[kind].find((x) => x.id === id),
+    category = item as Category | undefined,
+    initialParent = data.categories.find(
+      (c) => c.id === (category?.parentId ?? initialParentId),
+    ),
     [direction, setDirection] = useState(
-      (item as Category | undefined)?.direction ?? "expense",
-    );
+      initialParent?.direction ?? category?.direction ?? "expense",
+    ),
+    [parentId, setParentId] = useState(initialParent?.id ?? "");
   const contact = item as Contact | undefined,
     account = item as Account | undefined,
-    category = item as Category | undefined;
+    parent = data.categories.find((c) => c.id === parentId),
+    children = category
+      ? data.categories.filter((c) => c.parentId === category.id)
+      : [],
+    parentChoices = data.categories.filter(
+      (c) =>
+        !c.parentId &&
+        c.id !== id &&
+        c.direction === direction &&
+        (!c.archived || c.id === category?.parentId),
+    );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -475,11 +550,17 @@ function EntityEditor({
         data[kind].some(
           (x) =>
             x.id !== id &&
+            (kind !== "categories" ||
+              ((x as Category).parentId ?? "") === parentId) &&
             x.name.toLocaleLowerCase("pt-BR") ===
               name.toLocaleLowerCase("pt-BR"),
         )
       )
-        throw new Error("Já existe um cadastro com esse nome.");
+        throw new Error(
+          kind === "categories" && parentId
+            ? "Já existe uma subcategoria com esse nome nesta categoria."
+            : "Já existe um cadastro com esse nome.",
+        );
       let next: Contact | Category | Account;
       if (kind === "contacts")
         next = {
@@ -491,10 +572,17 @@ function EntityEditor({
           archived: item?.archived,
         };
       else if (kind === "categories") {
+        if (parentId && (!parent || parent.direction !== direction))
+          throw new Error("Selecione uma categoria pai do mesmo tipo.");
+        if (parentId && children.length)
+          throw new Error(
+            "Esta categoria já possui subcategorias e não pode virar subcategoria.",
+          );
+        const family = new Set([id, ...children.map((c) => c.id)]);
         if (
           item &&
-          data.entries.some(
-            (e) => e.categoryId === id && e.direction !== direction,
+          [...data.entries, ...data.recurrences].some(
+            (e) => family.has(e.categoryId) && e.direction !== direction,
           )
         )
           throw new Error(
@@ -504,9 +592,31 @@ function EntityEditor({
           id: item?.id ?? uid(),
           name,
           direction,
-          group: v("group") as Group,
+          group: parent ? parent.group : (v("group") as Group),
+          parentId: parent?.id,
           archived: item?.archived,
         };
+        if (!next.parentId) delete next.parentId;
+        const saved = next;
+        // Subcategories always follow their parent's type and DRE group.
+        if (
+          await update(
+            (d) => ({
+              ...d,
+              categories: (item
+                ? d.categories.map((x) => (x.id === id ? saved : x))
+                : [...d.categories, saved]
+              ).map((x) =>
+                x.parentId === saved.id
+                  ? { ...x, direction: saved.direction, group: saved.group }
+                  : x,
+              ),
+            }),
+            "Cadastro salvo.",
+          )
+        )
+          onClose();
+        return;
       } else {
         const opening = parseMoney(v("opening"));
         if (!Number.isSafeInteger(opening))
@@ -553,7 +663,16 @@ function EntityEditor({
   }
   return (
     <Sheet
-      title={`${item ? "Editar" : "Novo"} ${kind === "contacts" ? "contato" : kind === "accounts" ? "cadastro de conta" : "cadastro de categoria"}`}
+      title={
+        kind === "categories" && !item && initialParent
+          ? "Nova subcategoria"
+          : `${item ? "Editar" : "Novo"} ${kind === "contacts" ? "contato" : kind === "accounts" ? "cadastro de conta" : "cadastro de categoria"}`
+      }
+      subtitle={
+        kind === "categories" && !item && initialParent
+          ? `Dentro de ${initialParent.name}`
+          : undefined
+      }
       onClose={onClose}
     >
       <form onSubmit={submit}>
@@ -632,24 +751,53 @@ function EntityEditor({
               <Field label="Tipo de lançamento" full>
                 <select
                   value={direction}
-                  onChange={(e) =>
-                    setDirection(e.target.value as typeof direction)
-                  }
+                  onChange={(e) => {
+                    const next = e.target.value as typeof direction;
+                    setDirection(next);
+                    if (parent && parent.direction !== next) setParentId("");
+                  }}
                 >
                   <option value="income">Receita</option>
                   <option value="expense">Despesa</option>
                 </select>
               </Field>
+              <Field label="Categoria pai (opcional)" full>
+                <select
+                  name="parentId"
+                  value={parentId}
+                  disabled={children.length > 0}
+                  onChange={(e) => setParentId(e.target.value)}
+                >
+                  <option value="">Nenhuma — categoria principal</option>
+                  {parentChoices
+                    .slice()
+                    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              {children.length > 0 && (
+                <p className="field-note full">
+                  Esta categoria tem {children.length} subcategoria(s). Mudanças
+                  de tipo e grupo da DRE também valem para elas.
+                </p>
+              )}
               <Field label="Grupo da DRE" full>
                 <select
-                  key={direction}
+                  disabled={!!parent}
+                  key={`${direction}:${parent?.id ?? ""}`}
                   name="group"
                   defaultValue={
-                    category?.direction === direction
-                      ? category.group
-                      : direction === "income"
-                        ? "revenue"
-                        : "operating"
+                    parent
+                      ? parent.group
+                      : category?.direction === direction
+                        ? category.group
+                        : direction === "income"
+                          ? "revenue"
+                          : "operating"
                   }
                 >
                   {Object.entries(groupNames)
@@ -666,6 +814,9 @@ function EntityEditor({
                 </select>
               </Field>
               <p className="field-note full">
+                {parent
+                  ? `Subcategorias usam o grupo da DRE de “${parent.name}”. `
+                  : ""}
                 Use “Fora da DRE” para aportes, distribuição de lucros e outras
                 movimentações que não representam resultado operacional.
               </p>

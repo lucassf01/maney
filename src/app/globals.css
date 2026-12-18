@@ -1382,6 +1382,20 @@ select {
 .dre-table .dre-category td:first-child {
   padding-left: 44px;
 }
+.dre-table .dre-subcategory td:first-child {
+  padding-left: 64px;
+}
+.dre-table .dre-subcategory td:first-child::before {
+  content: "↳ ";
+  opacity: 0.6;
+}
+.data-table .subcategory-row td:first-child {
+  padding-left: 40px;
+}
+.data-table .subcategory-row td:first-child .row-title::before {
+  content: "↳ ";
+  color: var(--muted);
+}
 .dre-subtotal td,
 .dre-subtotal td:first-child {
   background: #fafafa;

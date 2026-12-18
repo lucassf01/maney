@@ -32,6 +32,8 @@ import {
   validateEntry,
   dateLabel,
   recurrenceEndDateFromRepetitions,
+  categoryLabel,
+  categoryOptions,
 } from "@/lib/finance";
 import { useFinance } from "./provider";
 import { Field, FormError, Sheet, StatusBadge } from "./ui";
@@ -479,17 +481,16 @@ export function EntryDrawer({
                     <option value="" disabled>
                       Selecione uma categoria
                     </option>
-                    {data.categories
-                      .filter(
-                        (c) =>
-                          c.direction === kind &&
-                          (!c.archived || c.id === base?.categoryId),
-                      )
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
+                    {categoryOptions(
+                      data.categories,
+                      (c) =>
+                        c.direction === kind &&
+                        (!c.archived || c.id === base?.categoryId),
+                    ).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
                   </select>
                 </Field>
                 <Field label="Forma de pagamento">
@@ -849,8 +850,7 @@ export function EntryDrawer({
                     ],
                     [
                       "Categoria",
-                      data.categories.find((c) => c.id === entry.categoryId)
-                        ?.name,
+                      categoryLabel(data.categories, entry.categoryId),
                     ],
                     [
                       "Conta financeira",

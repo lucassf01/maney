@@ -22,6 +22,8 @@ export type Category = {
   name: string;
   direction: Direction;
   group: Group;
+  /** Parent category id. Subcategories inherit direction and DRE group. */
+  parentId?: string;
   archived?: boolean;
 };
 export type Account = {
@@ -113,6 +115,47 @@ export const groupNames: Record<Group, string> = {
   excluded: "Fora da DRE",
 };
 export const uid = () => crypto.randomUUID();
+const byName = (a: { name: string }, b: { name: string }) =>
+  a.name.localeCompare(b.name, "pt-BR");
+/** Categories ordered as a tree: each parent followed by its subcategories. */
+export function categoryTree<T extends Category>(categories: T[]) {
+  const ids = new Set(categories.map((c) => c.id));
+  const roots = categories
+    .filter((c) => !c.parentId || !ids.has(c.parentId))
+    .sort(byName);
+  return roots.flatMap((root) => [
+    { category: root, depth: 0 },
+    ...categories
+      .filter((c) => c.parentId === root.id)
+      .sort(byName)
+      .map((category) => ({ category, depth: 1 })),
+  ]);
+}
+/** "Parent › Child" for subcategories, plain name otherwise. */
+export function categoryLabel(categories: Category[], id: string) {
+  const c = categories.find((x) => x.id === id);
+  if (!c) return undefined;
+  const parent = c.parentId && categories.find((x) => x.id === c.parentId);
+  return parent ? `${parent.name} › ${c.name}` : c.name;
+}
+/** Ids of a category and all of its subcategories. */
+export function categoryFamily(categories: Category[], id: string) {
+  return new Set([
+    id,
+    ...categories.filter((c) => c.parentId === id).map((c) => c.id),
+  ]);
+}
+/** Options for category selects, in tree order with full labels. */
+export function categoryOptions(
+  categories: Category[],
+  include: (c: Category) => boolean,
+) {
+  const visible = categories.filter(include);
+  return categoryTree(visible).map(({ category }) => ({
+    id: category.id,
+    label: categoryLabel(categories, category.id) ?? category.name,
+  }));
+}
 export const audit = (action: string): Audit => ({
   id: uid(),
   at: new Date().toISOString(),
@@ -503,6 +546,18 @@ export function validateData(value: unknown): asserts value is FinanceData {
       !(c.group in groupNames)
     )
       throw new Error("Categoria inválida no backup.");
+  for (const c of d.categories) {
+    if (!c.parentId) continue;
+    const parent = d.categories.find((p) => p.id === c.parentId);
+    if (
+      !parent ||
+      parent.id === c.id ||
+      parent.parentId ||
+      parent.direction !== c.direction ||
+      parent.group !== c.group
+    )
+      throw new Error("Subcategoria inválida no backup.");
+  }
   for (const c of d.contacts)
     if (
       !c.id ||

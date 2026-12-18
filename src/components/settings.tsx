@@ -12,7 +12,12 @@ import {
   ShieldCheck,
   Upload,
 } from "lucide-react";
-import { type FinanceData, money, validateData } from "@/lib/finance";
+import {
+  categoryOptions,
+  type FinanceData,
+  money,
+  validateData,
+} from "@/lib/finance";
 import {
   csvColumns,
   exportCsv,
@@ -407,17 +412,16 @@ export function Settings() {
                               }
                             >
                               <option value="">Selecione uma categoria</option>
-                              {data.categories
-                                .filter(
-                                  (category) =>
-                                    category.direction === "income" &&
-                                    !category.archived,
-                                )
-                                .map((category) => (
-                                  <option key={category.id} value={category.id}>
-                                    {category.name}
-                                  </option>
-                                ))}
+                              {categoryOptions(
+                                data.categories,
+                                (category) =>
+                                  category.direction === "income" &&
+                                  !category.archived,
+                              ).map((category) => (
+                                <option key={category.id} value={category.id}>
+                                  {category.label}
+                                </option>
+                              ))}
                             </select>
                           </Field>
                         ))}

@@ -15,6 +15,8 @@ import {
   projectCash,
   today,
   type Entry,
+  categoryFamily,
+  categoryTree,
 } from "@/lib/finance";
 import { exportCsv } from "@/lib/csv";
 import { useFinance } from "./provider";
@@ -599,7 +601,16 @@ function FragmentRow({
   onDetail: (title: string, entries: Entry[], total: number) => void;
 }) {
   const { data } = useFinance();
-  const categories = data.categories.filter((c) => c.group === row.group),
+  // Parent categories total their own entries plus their subcategories'.
+  const categories = categoryTree(
+      data.categories.filter((c) => c.group === row.group),
+    ).map(({ category, depth }) => ({
+      ...category,
+      depth,
+      ids: depth
+        ? new Set([category.id])
+        : categoryFamily(data.categories, category.id),
+    })),
     sign = ["deductions", "direct", "operating", "financialExpense"].includes(
       row.key,
     )
@@ -670,10 +681,13 @@ function FragmentRow({
       {expanded &&
         row.group &&
         categories.map((c) => (
-          <tr key={c.id} className="dre-category">
+          <tr
+            key={c.id}
+            className={`dre-category${c.depth ? " dre-subcategory" : ""}`}
+          >
             <td>{c.name}</td>
             {reports.map((r, i) => {
-              const es = r.entries.filter((e) => e.categoryId === c.id);
+              const es = r.entries.filter((e) => c.ids.has(e.categoryId));
               return (
                 <td key={months[i]} className="number">
                   <button
@@ -697,7 +711,7 @@ function FragmentRow({
                   (s, r) =>
                     s +
                     r.entries
-                      .filter((e) => e.categoryId === c.id)
+                      .filter((e) => c.ids.has(e.categoryId))
                       .reduce((t, e) => t + e.amount * sign, 0),
                   0,
                 ),

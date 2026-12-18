@@ -4,6 +4,9 @@ import {
   accountBalance,
   addMonths,
   cashMonth,
+  categoryFamily,
+  categoryLabel,
+  categoryOptions,
   dre,
   generateRecurrences,
   makeInstallments,
@@ -227,4 +230,67 @@ test("Backup inválido não pode introduzir pagamento excessivo, anexo executáv
 });
 test("Dados fictícios passam pela mesma validação dos backups", () => {
   validateData(generateRecurrences(seedData()));
+});
+test("Subcategorias aparecem sob a categoria pai e somam na mesma linha da DRE", () => {
+  const { data, entry } = fixture();
+  data.categories.push({
+    id: "dev-app",
+    name: "Aplicativos",
+    direction: "income",
+    group: "revenue",
+    parentId: "dev",
+  });
+  validateData(data);
+  assert.equal(
+    categoryLabel(data.categories, "dev-app"),
+    "Desenvolvimento de software › Aplicativos",
+  );
+  assert.deepEqual(
+    [...categoryFamily(data.categories, "dev")].sort(),
+    ["dev", "dev-app"],
+  );
+  const options = categoryOptions(
+    data.categories,
+    (c) => c.direction === "income",
+  ).map((o) => o.id);
+  assert.equal(options.indexOf("dev-app"), options.indexOf("dev") + 1);
+  data.entries.push({ ...entry, id: "sub", categoryId: "dev-app" });
+  const month = entry.competence.slice(0, 7);
+  assert.equal(dre(data, month).groups.revenue, entry.amount * 2);
+});
+test("Backup rejeita subcategoria com pai inexistente, de outro tipo ou aninhada", () => {
+  const { data } = fixture();
+  const sub = {
+    id: "sub",
+    name: "Sub",
+    direction: "income" as const,
+    group: "revenue" as const,
+    parentId: "missing",
+  };
+  data.categories.push(sub);
+  assert.throws(() => validateData(data), /Subcategoria/);
+  sub.parentId = "tax";
+  assert.throws(() => validateData(data), /Subcategoria/);
+  sub.parentId = "dev";
+  validateData(data);
+  data.categories.push({ ...sub, id: "sub2", parentId: "sub" });
+  assert.throws(() => validateData(data), /Subcategoria/);
+});
+test("Importação aceita o caminho Categoria › Subcategoria", () => {
+  const { data } = fixture();
+  data.entries = [];
+  data.categories.push({
+    id: "dev-app",
+    name: "Aplicativos",
+    direction: "income",
+    group: "revenue",
+    parentId: "dev",
+  });
+  const rows = parseCsv(
+    "tipo;descricao;valor;competencia;vencimento;categoria;conta\nreceber;App;100,00;01/01/2025;10/02/2025;Desenvolvimento de software / Aplicativos;Nubank PJ",
+  );
+  const mapping = Object.fromEntries(rows[0].map((c, i) => [c, i]));
+  const result = previewImport(rows, mapping, data);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.entries[0].categoryId, "dev-app");
 });

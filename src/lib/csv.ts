@@ -5,6 +5,7 @@ import {
   parseMoney,
   uid,
   validateEntry,
+  categoryLabel,
 } from "./finance";
 import { download } from "./storage";
 export function parseCsv(text: string): string[][] {
@@ -64,7 +65,7 @@ export function exportEntries(data: FinanceData, entries = data.entries) {
       (e.amount / 100).toFixed(2).replace(".", ","),
       e.competence,
       e.dueDate,
-      data.categories.find((c) => c.id === e.categoryId)?.name,
+      categoryLabel(data.categories, e.categoryId),
       data.contacts.find((c) => c.id === e.contactId)?.name,
       data.accounts.find((a) => a.id === e.accountId)?.name,
       e.service,
@@ -128,11 +129,21 @@ export function previewImport(
         throw new Error("Tipo deve ser pagar ou receber.");
       const direction =
         raw === "receber" || raw === "receita" ? "income" : "expense";
-      const categoryId = data.categories.find(
-        (c) =>
-          c.name.toLowerCase() === v("categoria").toLowerCase() &&
-          c.direction === direction,
-      )?.id;
+      // Accepts "Categoria" or "Categoria › Subcategoria" (also "/" or ">").
+      const wanted = v("categoria")
+        .split(/\s*[›>/]\s*/)
+        .join(" › ")
+        .toLowerCase();
+      const candidates = data.categories.filter(
+        (c) => c.direction === direction,
+      );
+      const byPath = candidates.filter(
+        (c) => categoryLabel(data.categories, c.id)?.toLowerCase() === wanted,
+      );
+      const byName = candidates.filter((c) => c.name.toLowerCase() === wanted);
+      const categoryId = (
+        byPath.length === 1 ? byPath : byName.length === 1 ? byName : []
+      )[0]?.id;
       const accountId = data.accounts.find(
         (a) => a.name.toLowerCase() === v("conta").toLowerCase(),
       )?.id;
