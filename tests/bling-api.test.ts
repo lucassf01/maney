@@ -30,11 +30,13 @@ function fakeBling() {
   ) => ({
     id,
     debCred,
-    valor,
+    // The real statement sends debits as negative values.
+    valor: debCred === "D" ? -valor : valor,
     data,
     situacao: "R",
     descricao: "Movimento " + id,
-    origem,
+    // The real listing brings only the origin id; the type is in the detail.
+    origem: { id: origem.id },
     contaFinanceira: { id: conta },
   });
   const responses: Record<string, unknown> = {
@@ -113,10 +115,19 @@ function fakeBling() {
       { contato: { id: 100 }, valorPago: 50, tarifa: 3 },
     ]),
     "caixas/c5": {
-      data: { id: "c5", categoria: { id: 30 }, competencia: "2026-04-10" },
+      data: {
+        id: "c5",
+        categoria: { id: 30 },
+        competencia: "2026-04-10",
+        origem: { id: 0, tipo: "caixa" },
+      },
     },
-    "caixas/c6": { data: { id: "c6", transferencia: "S" } },
-    "caixas/c7": { data: { id: "c7", transferencia: "S" } },
+    "caixas/c6": {
+      data: { id: "c6", transferencia: "S", origem: { id: 0, tipo: "caixa" } },
+    },
+    "caixas/c7": {
+      data: { id: "c7", transferencia: "S", origem: { id: 0, tipo: "caixa" } },
+    },
     "contatos/200": {
       data: { id: 200, nome: "Fornecedor B", numeroDocumento: "" },
     },
@@ -286,6 +297,21 @@ test("substitui o ano no Maney e bate com o extrato do Bling", async () => {
     accountBalance(plan.result, account.id, "2026-12-31"),
     100000 + 15200 - 64800,
   );
+});
+
+test("aceita prévias guardadas com débitos negativos", async () => {
+  const { snapshot } = await collected();
+  const fresh = planBlingSync(snapshot, workspace(), undefined, now);
+  // Snapshots parsed before the sign fix kept Bling's negative debits.
+  snapshot.caixas = snapshot.caixas.map((c) => ({
+    ...c,
+    valor: c.debCred === "D" ? -c.valor : c.valor,
+  }));
+  const stored = planBlingSync(snapshot, workspace(), undefined, now);
+  const totals = (plan: typeof fresh) =>
+    plan.reconciliation.map(({ key: _key, ...row }) => row);
+  assert.deepEqual(totals(stored), totals(fresh));
+  assert.equal(stored.imported.movements, fresh.imported.movements);
 });
 
 test("tarifa só vira despesa quando o extrato mostra o desconto", async () => {

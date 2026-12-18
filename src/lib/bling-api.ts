@@ -294,10 +294,14 @@ function parseContato(raw: Raw): BlingContato {
 
 function parseCaixa(raw: Raw): BlingCaixa {
   const origem = obj(raw.origem);
+  // The statement sends debits as negative values; the side comes from
+  // debCred, or from the sign when debCred is missing.
+  const valor = num(raw.valor);
+  const side = str(raw.debCred).toUpperCase();
   return {
     id: String(raw.id ?? ""),
-    debCred: str(raw.debCred) === "C" ? "C" : "D",
-    valor: num(raw.valor),
+    debCred: side === "C" || (side !== "D" && valor > 0) ? "C" : "D",
+    valor: Math.abs(valor),
     data: day(raw.data),
     origemTipo: str(origem.tipo),
     origemId: num(origem.id),
@@ -312,6 +316,15 @@ function parseCaixa(raw: Raw): BlingCaixa {
   };
 }
 
+// The statement listing only brings origem.id; the type is in the detail.
+// Bling ids are unique across resources, so matching the id is enough.
+const fromBordero = (caixa: BlingCaixa, isBordero: (id: number) => boolean) =>
+  (!caixa.origemTipo || caixa.origemTipo === "bordero") &&
+  isBordero(caixa.origemId);
+const fromConta = (caixa: BlingCaixa, isConta: (id: number) => boolean) =>
+  (!caixa.origemTipo || caixa.origemTipo === "duplicata") &&
+  isConta(caixa.origemId);
+
 /** Whether a movement is already represented by an imported conta. */
 function explainedCaixa(
   caixa: BlingCaixa,
@@ -319,8 +332,8 @@ function explainedCaixa(
   contaIds: Set<number>,
 ) {
   return (
-    (caixa.origemTipo === "bordero" && !!borderos[caixa.origemId]) ||
-    (caixa.origemTipo === "duplicata" && contaIds.has(caixa.origemId))
+    fromBordero(caixa, (id) => !!borderos[id]) ||
+    fromConta(caixa, (id) => contaIds.has(id))
   );
 }
 
@@ -444,6 +457,7 @@ export async function collectBlingYear(
     caixa.competencia = day(detail.competencia);
     caixa.transferencia = str(detail.transferencia) === "S";
     caixa.ajusteSaldo = str(detail.saldo) === "S";
+    caixa.origemTipo = str(obj(detail.origem).tipo) || caixa.origemTipo;
   }
 
   const missing = Array.from(
@@ -690,6 +704,11 @@ export function planBlingSync(
   const previousEnd = year - 1 + "-12-31";
   const inYear = (date: string) => date >= start && date <= end;
   const errors: string[] = [];
+  // Debits come negative from Bling; the side is in debCred.
+  const caixas = snapshot.caixas.map((c) => ({
+    ...c,
+    valor: Math.abs(c.valor),
+  }));
   const warnings: string[] = [];
 
   /* Categories ------------------------------------------------------- */
@@ -1004,10 +1023,9 @@ export function planBlingSync(
 
     if (!conta.borderos.length) {
       // Settled straight from the conta: the bank movement points to it.
-      for (const caixa of snapshot.caixas) {
+      for (const caixa of caixas) {
         if (
-          caixa.origemTipo !== "duplicata" ||
-          caixa.origemId !== conta.id ||
+          !fromConta(caixa, (id) => id === conta.id) ||
           !caixa.data ||
           caixa.data > now
         )
@@ -1078,8 +1096,8 @@ export function planBlingSync(
 
   /* Interest, discounts, fees and differences per borderô ------------- */
   const borderoCash = new Map<number, number>();
-  for (const caixa of snapshot.caixas)
-    if (caixa.origemTipo === "bordero" && parts.has(caixa.origemId))
+  for (const caixa of caixas)
+    if (fromBordero(caixa, (id) => parts.has(id)))
       borderoCash.set(
         caixa.origemId,
         (borderoCash.get(caixa.origemId) ?? 0) +
@@ -1171,14 +1189,14 @@ export function planBlingSync(
 
   /* Movements no conta explains -------------------------------------- */
   const contaIds = new Set(snapshot.contas.map((c) => c.id));
-  const loose = snapshot.caixas.filter(
+  const loose = caixas.filter(
     (c) =>
       c.id &&
       c.data &&
       inYear(c.data) &&
       !usedDuplicatas.has(c.id) &&
-      !(c.origemTipo === "bordero" && parts.has(c.origemId)) &&
-      !(c.origemTipo === "duplicata" && contaIds.has(c.origemId)),
+      !fromBordero(c, (id) => parts.has(id)) &&
+      !fromConta(c, (id) => contaIds.has(id)),
   );
   const transfers: Transfer[] = [];
   const paired = new Set<string>();
@@ -1253,7 +1271,7 @@ export function planBlingSync(
     });
   }
   // Every account with movements in the year takes part in the comparison.
-  for (const caixa of snapshot.caixas)
+  for (const caixa of caixas)
     if (caixa.data && inYear(caixa.data))
       resolveAccount(caixa.contaFinanceiraId, false);
 
@@ -1360,7 +1378,7 @@ export function planBlingSync(
       maneyIn: 0,
       maneyOut: 0,
     };
-    for (const caixa of snapshot.caixas)
+    for (const caixa of caixas)
       if (
         caixa.data &&
         inYear(caixa.data) &&
