@@ -1,10 +1,10 @@
 {
   "source": "User-supplied updated artwork in the project root",
   "files": {
-    "maney-logo.png": "../../maney logo novo.png; unchanged artwork, optimized PNG encoding",
-    "maney-icon.png": "../../favicon.png; transparent outer padding trimmed and resized to128px",
-    "../../src/app/icon.png": "favicon.png; transparent outer padding trimmed and resized to256px",
-    "../../src/app/apple-icon.png": "favicon.png; transparent outer padding trimmed and resized to180px",
-    "../../src/app/favicon.ico": "favicon.png; trimmed and resized to32px, RGBA PNG in ICO container"
+    "maney-logo.png": "../../maney logo 27.png; unchanged artwork, optimized PNG encoding",
+    "maney-icon.png": "../../favicon 27.png; faint edge noise removed, padding trimmed and resized to 128px",
+    "../../src/app/icon.png": "favicon 27.png; faint edge noise removed, padding trimmed and resized to 256px",
+    "../../src/app/apple-icon.png": "favicon 27.png; faint edge noise removed, padding trimmed and resized to 180px",
+    "../../src/app/favicon.ico": "favicon 27.png; trimmed and resized to 32px, RGBA PNG in ICO container"
   }
 }
