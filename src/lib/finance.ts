@@ -16,6 +16,8 @@ export type Contact = {
   email: string;
   document: string;
   archived?: boolean;
+  /** Origin of an imported contact, e.g. "bling-api:contato:123". */
+  importKey?: string;
 };
 export type Category = {
   id: string;

@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDownToLine,
   Check,
@@ -33,6 +33,7 @@ import {
   type BlingImportMapping,
 } from "@/lib/bling-import";
 import { backup } from "@/lib/storage";
+import { BlingApiImport } from "./bling-api-import";
 import { useFinance } from "./provider";
 import { Field, FormError, PageHead } from "./ui";
 
@@ -52,6 +53,10 @@ export function Settings() {
     [restore, setRestore] = useState<FinanceData | null>(null);
   const csvInput = useRef<HTMLInputElement>(null),
     backupInput = useRef<HTMLInputElement>(null);
+  // Returning from the Bling authorization lands on the import section.
+  useEffect(() => {
+    if (new URL(location.href).searchParams.has("bling")) setTab("data");
+  }, []);
   const preview =
     rows && importFormat === "maney"
       ? previewImport(rows, mapping, data)
@@ -278,6 +283,7 @@ export function Settings() {
               </div>
             </div>
           </section>
+          <BlingApiImport />
           <section className="panel settings-panel">
             <div className="panel-heading">
               <h2>Importar lançamentos</h2>

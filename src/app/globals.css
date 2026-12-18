@@ -2083,6 +2083,64 @@ select {
 .import-errors li {
   margin-top: 5px;
 }
+.bling-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.bling-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.bling-summary span,
+.bling-summary small {
+  color: var(--muted);
+}
+.bling-summary strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.bling-gap {
+  color: var(--red);
+  font-weight: 550;
+}
+@media (max-width: 720px) {
+  .bling-summary {
+    grid-template-columns: 1fr;
+  }
+}
+.bling-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 12px;
+}
+.bling-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bling-progress-label span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.bling-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.bling-progress-track > div {
+  height: 100%;
+  background: var(--brand);
+  transition: width 0.3s ease;
+}
 .restore-confirm {
   display: flex;
   align-items: flex-start;
