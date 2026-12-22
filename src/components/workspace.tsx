@@ -19,12 +19,14 @@ import {
   Settings2,
   Tags,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { dateLabel, money, pending, today } from "@/lib/finance";
 import { useFinance } from "./provider";
 import { CashFlow, IncomeStatement } from "./reports";
 import { Overview } from "./overview";
+import { CashAccounts } from "./cash-accounts";
 import { Ledger } from "./ledger";
 import { Cadastros } from "./cadastros";
 import { Settings } from "./settings";
@@ -36,6 +38,7 @@ import { Profile } from "./profile";
 
 const primary = [
   { path: "", name: "Visão geral", icon: House },
+  { path: "caixas-e-bancos", name: "Caixas e bancos", icon: Wallet },
   { path: "pagar", name: "Contas a pagar", icon: ArrowUpRight },
   { path: "receber", name: "Contas a receber", icon: ArrowDownLeft },
   { path: "fluxo-de-caixa", name: "Fluxo de caixa", icon: ChartNoAxesCombined },
@@ -258,6 +261,8 @@ export function Workspace({
             <Profile profile={profile} />
           ) : page === "" ? (
             <Overview />
+          ) : page === "caixas-e-bancos" ? (
+            <CashAccounts />
           ) : page === "pagar" ? (
             <Ledger key="expense" direction="expense" />
           ) : page === "receber" ? (

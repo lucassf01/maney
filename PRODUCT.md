@@ -20,7 +20,7 @@ Manage accounts payable and receivable and understand cash availability and mont
 
 ## Capabilities and Constraints
 
-Five primary pages: overview, payables, receivables, cash flow and management income statement (DRE). Supporting pages: contacts, financial accounts, financial categories and settings. Recurrences, installments, partial settlements, reversals, attachments, history, search, filters, batch categorization, import/export and backups remain in scope. Bank reconciliation is explicitly excluded. No stock, CRM, task management or payment execution. Single company and BRL. Competence, due date and settlement date are distinct. Transfers, initial balances, owner capital and profit distributions must not distort operating results. Project and service labels allow direct contribution margin without allocating overhead.
+Six primary pages: overview, cash and bank accounts (statement), payables, receivables, cash flow and management income statement (DRE). Supporting pages: contacts, financial accounts, financial categories and settings. Recurrences, installments, partial settlements, reversals, attachments, history, search, filters, batch categorization, import/export and backups remain in scope. Bank reconciliation is explicitly excluded. No stock, CRM, task management or payment execution. Single company and BRL. Competence, due date and settlement date are distinct. Transfers, initial balances, owner capital and profit distributions must not distort operating results. Project and service labels allow direct contribution margin without allocating overhead.
 
 ## Brand Commitments
 

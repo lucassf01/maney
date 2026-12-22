@@ -11,6 +11,7 @@ export default async function Page({
   if (
     ![
       "",
+      "caixas-e-bancos",
       "pagar",
       "receber",
       "fluxo-de-caixa",
