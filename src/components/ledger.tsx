@@ -27,7 +27,7 @@ import {
   dateLabel,
   money,
   paid,
-  paymentMethodNames,
+  paymentMethodName,
   pending,
   settleEntries,
   status,
@@ -374,7 +374,7 @@ function LedgerTable({
                     "Sem categoria"}
                 </td>
                 <td className="muted">
-                  {e.paymentMethod ? paymentMethodNames[e.paymentMethod] : "—"}
+                  {paymentMethodName(data, e.paymentMethod) ?? "—"}
                 </td>
                 <td>
                   <span className={status(e) === "Atrasado" ? "text-red" : ""}>

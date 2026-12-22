@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowDownToLine,
   Check,
@@ -34,12 +35,25 @@ import {
 } from "@/lib/bling-import";
 import { backup } from "@/lib/storage";
 import { BlingApiImport } from "./bling-api-import";
+import { Cadastros } from "./cadastros";
+import { PaymentMethods } from "./payment-methods";
 import { useFinance } from "./provider";
 import { Field, FormError, PageHead } from "./ui";
 
+const tabs = [
+  { id: "geral", name: "Geral" },
+  { id: "contatos", name: "Clientes e fornecedores" },
+  { id: "contas", name: "Contas financeiras" },
+  { id: "categorias", name: "Categorias financeiras" },
+  { id: "formas-de-pagamento", name: "Formas de pagamento" },
+  { id: "dados", name: "Dados e importação" },
+];
+
 export function Settings() {
+  // The tab lives in the URL so it survives reloads and can be linked to.
+  const requested = useSearchParams().get("aba"),
+    tab = tabs.find((t) => t.id === requested)?.id ?? "geral";
   const { data, update, busy, notify, previousBackup } = useFinance(),
-    [tab, setTab] = useState("general"),
     [rows, setRows] = useState<string[][] | null>(null),
     [mapping, setMapping] = useState<Record<string, number>>({}),
     [filename, setFilename] = useState(""),
@@ -53,10 +67,6 @@ export function Settings() {
     [restore, setRestore] = useState<FinanceData | null>(null);
   const csvInput = useRef<HTMLInputElement>(null),
     backupInput = useRef<HTMLInputElement>(null);
-  // Returning from the Bling authorization lands on the import section.
-  useEffect(() => {
-    if (new URL(location.href).searchParams.has("bling")) setTab("data");
-  }, []);
   const preview =
     rows && importFormat === "maney"
       ? previewImport(rows, mapping, data)
@@ -148,20 +158,33 @@ export function Settings() {
     <>
       <PageHead title="Configurações" />
       <div className="tabs page-tabs">
-        <button
-          className={tab === "general" ? "active" : ""}
-          onClick={() => setTab("general")}
-        >
-          Geral
-        </button>
-        <button
-          className={tab === "data" ? "active" : ""}
-          onClick={() => setTab("data")}
-        >
-          Dados e importação
-        </button>
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            className={tab === t.id ? "active" : ""}
+            aria-current={tab === t.id ? "page" : undefined}
+            onClick={() => {
+              if (tab !== t.id)
+                window.history.pushState(
+                  null,
+                  "",
+                  `/configuracoes?aba=${t.id}`,
+                );
+            }}
+          >
+            {t.name}
+          </button>
+        ))}
       </div>
-      {tab === "general" ? (
+      {tab === "contatos" ? (
+        <Cadastros key="contacts" kind="contacts" />
+      ) : tab === "contas" ? (
+        <Cadastros key="accounts" kind="accounts" />
+      ) : tab === "categorias" ? (
+        <Cadastros key="categories" kind="categories" />
+      ) : tab === "formas-de-pagamento" ? (
+        <PaymentMethods />
+      ) : tab === "geral" ? (
         <div className="settings-layout">
           <form
             key={JSON.stringify(data.settings)}

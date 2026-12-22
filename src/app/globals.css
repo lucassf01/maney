@@ -1112,6 +1112,16 @@ select {
 }
 .page-tabs {
   margin-bottom: 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.page-tabs > button {
+  flex-shrink: 0;
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+.tab-head {
+  margin-bottom: 18px;
 }
 .table-toolbar {
   padding: 16px 20px;

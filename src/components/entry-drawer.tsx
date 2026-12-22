@@ -15,7 +15,6 @@ import {
   type Currency,
   type Direction,
   type Entry,
-  type PaymentMethod,
   type Recurrence,
   makeInstallments,
   generateRecurrences,
@@ -24,7 +23,8 @@ import {
   pending,
   parseMoney,
   reversePayment,
-  paymentMethodNames,
+  paymentMethodName,
+  paymentMethods,
   settle,
   today,
   uid,
@@ -83,6 +83,9 @@ export function EntryDrawer({
       entry?.currency ?? recurrence?.currency ?? "BRL",
     );
   const base = entry ?? recurrence;
+  const methodChoices = paymentMethods(data).filter(
+    (m) => !m.archived || m.id === base?.paymentMethod,
+  );
   const calculatedRecurrenceEndDate =
     recurrenceEndMode === "repetitions" &&
     Number(repetitions) > 0 &&
@@ -130,7 +133,7 @@ export function EntryDrawer({
         description: str("description").trim(),
         amount: parseMoney(str("amount")),
         currency,
-        paymentMethod: str("paymentMethod") as PaymentMethod,
+        paymentMethod: str("paymentMethod"),
         competence: str("competence"),
         dueDate: str("dueDate"),
         categoryId: str("categoryId"),
@@ -497,11 +500,17 @@ export function EntryDrawer({
                 <Field label="Forma de pagamento">
                   <select
                     name="paymentMethod"
-                    defaultValue={base?.paymentMethod ?? "credit_card"}
+                    defaultValue={
+                      base?.paymentMethod ??
+                      methodChoices.find((m) => m.id === "credit_card")?.id ??
+                      methodChoices[0]?.id
+                    }
                   >
-                    <option value="credit_card">Cartão de crédito</option>
-                    <option value="boleto">Boleto</option>
-                    <option value="pix">PIX</option>
+                    {methodChoices.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
                   </select>
                 </Field>
                 <Field label="Conta financeira">
@@ -863,9 +872,8 @@ export function EntryDrawer({
                     ["Moeda", entry.currency === "USD" ? "U$" : "R$"],
                     [
                       "Forma de pagamento",
-                      entry.paymentMethod
-                        ? paymentMethodNames[entry.paymentMethod]
-                        : "Não informado",
+                      paymentMethodName(data, entry.paymentMethod) ??
+                        "Não informado",
                     ],
                     ["Total baixado", money(paid(entry))],
                     ["Saldo pendente", money(pending(entry))],

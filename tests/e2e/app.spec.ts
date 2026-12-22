@@ -133,9 +133,10 @@ test("Todas as páginas abrem e o menu funciona no celular sem overflow de pági
     ["/receber", "Contas a receber"],
     ["/fluxo-de-caixa", "Fluxo de caixa"],
     ["/dre", "DRE gerencial"],
-    ["/contatos", "Clientes e fornecedores"],
-    ["/contas", "Contas financeiras"],
-    ["/categorias", "Categorias financeiras"],
+    ["/contatos", "Configurações"],
+    ["/contas", "Configurações"],
+    ["/categorias", "Configurações"],
+    ["/configuracoes?aba=formas-de-pagamento", "Configurações"],
     ["/configuracoes", "Configurações"],
   ]) {
     await page.goto(path);

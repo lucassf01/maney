@@ -11,14 +11,11 @@ import {
   ChevronRight,
   FileBarChart2,
   House,
-  Landmark,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
   Settings2,
-  Tags,
-  Users,
   Wallet,
   X,
 } from "lucide-react";
@@ -28,7 +25,6 @@ import { CashFlow, IncomeStatement } from "./reports";
 import { Overview } from "./overview";
 import { CashAccounts } from "./cash-accounts";
 import { Ledger } from "./ledger";
-import { Cadastros } from "./cadastros";
 import { Settings } from "./settings";
 import { EntryDrawer } from "./entry-drawer";
 import { Empty, Sheet, StatusBadge } from "./ui";
@@ -43,11 +39,6 @@ const primary = [
   { path: "receber", name: "Contas a receber", icon: ArrowDownLeft },
   { path: "fluxo-de-caixa", name: "Fluxo de caixa", icon: ChartNoAxesCombined },
   { path: "dre", name: "DRE gerencial", icon: FileBarChart2 },
-];
-const secondary = [
-  { path: "contatos", name: "Clientes e fornecedores", icon: Users },
-  { path: "contas", name: "Contas financeiras", icon: Landmark },
-  { path: "categorias", name: "Categorias financeiras", icon: Tags },
 ];
 export function Workspace({
   page,
@@ -68,7 +59,6 @@ export function Workspace({
   const due = data.entries.filter((e) => pending(e) && e.dueDate <= today()),
     pageName = [
       ...primary,
-      ...secondary,
       { path: "configuracoes", name: "Configurações" },
       { path: "perfil", name: "Perfil" },
     ].find((n) => n.path === page)?.name;
@@ -118,15 +108,6 @@ export function Workspace({
           due.filter((e) => e.direction === "expense").length
             ? due.filter((e) => e.direction === "expense").length
             : undefined,
-      })),
-    },
-    {
-      id: "cadastros",
-      label: "Cadastros",
-      items: secondary.map((n) => ({
-        id: n.path,
-        label: n.name,
-        icon: <n.icon size={17} />,
       })),
     },
     {
@@ -271,12 +252,6 @@ export function Workspace({
             <CashFlow />
           ) : page === "dre" ? (
             <IncomeStatement />
-          ) : page === "contatos" ? (
-            <Cadastros key="contacts" kind="contacts" />
-          ) : page === "contas" ? (
-            <Cadastros key="accounts" kind="accounts" />
-          ) : page === "categorias" ? (
-            <Cadastros key="categories" kind="categories" />
           ) : (
             <Settings />
           )}

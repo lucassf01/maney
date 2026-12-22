@@ -13,7 +13,7 @@ export async function GET(request: Request) {
       headers: {
         ...noStore,
         Location: new URL(
-          "/configuracoes?bling=" + result,
+          "/configuracoes?aba=dados&bling=" + result,
           request.url,
         ).toString(),
       },

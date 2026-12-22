@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   if (!userId) return Response.redirect(new URL("/login", request.url), 303);
   if (!blingConfigured())
     return Response.redirect(
-      new URL("/configuracoes?bling=nao-configurado", request.url),
+      new URL("/configuracoes?aba=dados&bling=nao-configurado", request.url),
       303,
     );
   const url = await startAuthorization(userId);

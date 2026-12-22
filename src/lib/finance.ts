@@ -1,6 +1,7 @@
 export type Direction = "income" | "expense";
 export type Currency = "BRL" | "USD";
-export type PaymentMethod = "credit_card" | "boleto" | "pix";
+/** `credit_card` is a stable id: it drives the card indicator in the lists. */
+export type PaymentMethod = { id: string; name: string; archived?: boolean };
 export type Group =
   | "revenue"
   | "deductions"
@@ -56,7 +57,8 @@ export type Entry = {
   amount: number;
   /** Currency indicator only. Amounts remain stored in cents without conversion. */
   currency?: Currency;
-  paymentMethod?: PaymentMethod;
+  /** Id of a payment method. */
+  paymentMethod?: string;
   competence: string;
   dueDate: string;
   categoryId: string;
@@ -106,6 +108,8 @@ export type FinanceData = {
   entries: Entry[];
   recurrences: Recurrence[];
   transfers: Transfer[];
+  /** Missing until the defaults are customized. Read through `paymentMethods`. */
+  paymentMethods?: PaymentMethod[];
 };
 export const groupNames: Record<Group, string> = {
   revenue: "Receita de serviços",
@@ -116,11 +120,17 @@ export const groupNames: Record<Group, string> = {
   financialExpense: "Despesas financeiras",
   excluded: "Fora da DRE",
 };
-export const paymentMethodNames: Record<PaymentMethod, string> = {
-  credit_card: "Cartão de crédito",
-  boleto: "Boleto",
-  pix: "PIX",
-};
+const defaultPaymentMethods: PaymentMethod[] = [
+  { id: "credit_card", name: "Cartão de crédito" },
+  { id: "boleto", name: "Boleto" },
+  { id: "pix", name: "PIX" },
+];
+export const paymentMethods = (data: Pick<FinanceData, "paymentMethods">) =>
+  data.paymentMethods ?? defaultPaymentMethods;
+export const paymentMethodName = (
+  data: Pick<FinanceData, "paymentMethods">,
+  id?: string,
+) => paymentMethods(data).find((m) => m.id === id)?.name;
 export const uid = () => crypto.randomUUID();
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, "pt-BR");
@@ -387,13 +397,19 @@ export function cashMonth(
       }
   return { income, expense };
 }
+/** The next `count` dates that fall on `day`, always after `base`. */
+export function nextMonthDays(day: number, count: number, base = today()) {
+  const current = `${base.slice(0, 7)}-${String(day).padStart(2, "0")}`,
+    first = current > base ? current : addMonths(current, 1);
+  return Array.from({ length: count }, (_, i) => addMonths(first, i));
+}
+/** Balance at `base` plus everything pending that is due after it, through `end`. */
 export function projectCash(
   data: FinanceData,
-  days: number,
+  end: string,
   accountId?: string,
   base = today(),
 ) {
-  const end = addDays(base, days);
   let value = accountBalance(data, accountId, base);
   for (const e of data.entries)
     if (
@@ -557,8 +573,23 @@ export function validateData(value: unknown): asserts value is FinanceData {
     ].every((k) => Array.isArray((d as unknown as Record<string, unknown>)[k]))
   )
     throw new Error("Formato de backup não reconhecido.");
+  if (
+    d.paymentMethods !== undefined &&
+    (!Array.isArray(d.paymentMethods) ||
+      d.paymentMethods.some(
+        (m) =>
+          !m ||
+          typeof m.id !== "string" ||
+          !m.id ||
+          typeof m.name !== "string" ||
+          !m.name.trim(),
+      ))
+  )
+    throw new Error("Forma de pagamento inválida no backup.");
+  const methods = new Set(paymentMethods(d).map((m) => m.id));
   const date = validDate;
   for (const list of [
+    paymentMethods(d),
     d.entries,
     d.accounts,
     d.contacts,
@@ -620,8 +651,7 @@ export function validateData(value: unknown): asserts value is FinanceData {
       throw new Error("Lançamento inválido no backup.");
     if (
       (e.currency && !["BRL", "USD"].includes(e.currency)) ||
-      (e.paymentMethod &&
-        !["credit_card", "boleto", "pix"].includes(e.paymentMethod))
+      (e.paymentMethod && !methods.has(e.paymentMethod))
     )
       throw new Error("Moeda ou forma de pagamento inválida no backup.");
     if (
@@ -669,8 +699,7 @@ export function validateData(value: unknown): asserts value is FinanceData {
       !["monthly", "yearly"].includes(r.frequency) ||
       typeof r.paused !== "boolean" ||
       (r.currency && !["BRL", "USD"].includes(r.currency)) ||
-      (r.paymentMethod &&
-        !["credit_card", "boleto", "pix"].includes(r.paymentMethod)) ||
+      (r.paymentMethod && !methods.has(r.paymentMethod)) ||
       (r.endDate && (!date(r.endDate) || r.endDate < r.dueDate)) ||
       !d.accounts.some((a) => a.id === r.accountId) ||
       !d.categories.some(

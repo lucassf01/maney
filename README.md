@@ -29,9 +29,9 @@ Para rodar `pnpm exec playwright test`, mantenha o app em execução com um proj
 - Recorrências mensais e anuais com pausa, retomada e edição das ocorrências futuras. Geração até 90 dias à frente ao abrir o app ou salvar uma recorrência.
 - Parcelamento com divisão exata em centavos e competência preservada.
 - Anexos PDF/PNG/JPG/WebP até 2 MB, máximo de 5 por lançamento; observações e histórico.
-- Fluxo de caixa realizado e projeções para 30/60/90 dias. A projeção não assume recebimento automático de contas vencidas ou com vencimento hoje.
+- Fluxo de caixa realizado e saldo previsto para os dois próximos dias 20 e para 30 dias. A projeção não assume recebimento automático de contas vencidas ou com vencimento hoje.
 - DRE gerencial por competência: meses, acumulado, categorias, filtros por serviço/projeto e detalhamento dos valores.
-- Cadastros de contatos, categorias e contas com arquivamento; histórico por cliente e margem após custos diretos.
+- Cadastros de contatos, categorias, contas e formas de pagamento em abas de Configurações, com arquivamento; histórico por cliente e margem após custos diretos.
 - Registro de transferências entre contas próprias, sem execução bancária.
 - CSV com mapeamento de colunas, prévia, validação e detecção de reimportação. Não há conciliação bancária.
 - Importação de exportações do Bling: detecta o layout de contas a receber pagas, ignora a linha de total, faz correspondências de clientes, categorias e contas financeiras e registra os recebimentos no Maney.

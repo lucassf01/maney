@@ -106,6 +106,21 @@ export function PageHead({
     </div>
   );
 }
+/** Heading of a tab whose page already has its own title. */
+export function TabHead({
+  title,
+  children,
+}: {
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="page-head tab-head">
+      <h2>{title}</h2>
+      <div className="head-actions">{children}</div>
+    </div>
+  );
+}
 export function StatusBadge({ entry }: { entry: Entry }) {
   const s = status(entry),
     type =

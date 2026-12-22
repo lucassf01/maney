@@ -10,6 +10,9 @@ import {
   dre,
   generateRecurrences,
   makeInstallments,
+  nextMonthDays,
+  paymentMethodName,
+  projectCash,
   pending,
   isRecurrenceLastMonth,
   recurrenceEndDateFromRepetitions,
@@ -328,4 +331,54 @@ test("Baixa em lote quita só o saldo pendente dos selecionados, na conta de cad
   );
   assert.throws(() => settleEntries(data, ids, "2019-12-31"), /saldo inicial/);
   assert.throws(() => settleEntries(data, ids, today(), "x"), /conta/);
+});
+
+test("Próximos dias 20 ficam sempre depois de hoje e atravessam o ano", () => {
+  assert.deepEqual(nextMonthDays(20, 2, "2026-12-19"), [
+    "2026-12-20",
+    "2027-01-20",
+  ]);
+  assert.deepEqual(nextMonthDays(20, 2, "2026-12-20"), [
+    "2027-01-20",
+    "2027-02-20",
+  ]);
+  assert.deepEqual(nextMonthDays(20, 2, "2026-12-22"), [
+    "2027-01-20",
+    "2027-02-20",
+  ]);
+});
+
+test("Saldo previsto inclui o que vence na data final e ignora o que vem depois", () => {
+  const { data, entry } = fixture();
+  data.entries = [
+    { ...entry, id: "a", amount: 5000, dueDate: "2026-12-22", payments: [] },
+    { ...entry, id: "b", amount: 30000, dueDate: "2027-01-10", payments: [] },
+    {
+      ...entry,
+      id: "c",
+      direction: "expense",
+      amount: 80000,
+      dueDate: "2027-01-20",
+      payments: [],
+    },
+    { ...entry, id: "d", amount: 7000, dueDate: "2027-01-21", payments: [] },
+  ];
+  const at = (end: string) => projectCash(data, end, undefined, "2026-12-22");
+  assert.equal(at("2027-01-19"), 130000);
+  assert.equal(at("2027-01-20"), 50000);
+  assert.equal(at("2027-02-20"), 57000);
+});
+
+test("Formas de pagamento personalizadas são validadas e as padrão seguem valendo", () => {
+  const { data, entry } = fixture();
+  data.entries = [{ ...entry, payments: [], paymentMethod: "pix" }];
+  validateData(data);
+  assert.equal(paymentMethodName(data, "pix"), "PIX");
+  data.entries[0].paymentMethod = "cash";
+  assert.throws(() => validateData(data));
+  data.paymentMethods = [{ id: "cash", name: "Dinheiro" }];
+  validateData(data);
+  assert.equal(paymentMethodName(data, "cash"), "Dinheiro");
+  data.paymentMethods = [{ id: "cash", name: "" }];
+  assert.throws(() => validateData(data));
 });

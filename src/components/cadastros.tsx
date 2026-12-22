@@ -30,7 +30,7 @@ import {
   validateTransfer,
 } from "@/lib/finance";
 import { useFinance } from "./provider";
-import { Empty, Field, FormError, PageHead, Sheet } from "./ui";
+import { Empty, Field, FormError, Sheet, TabHead } from "./ui";
 import { EntryTable } from "./ledger";
 import { EntryDrawer } from "./entry-drawer";
 
@@ -148,7 +148,7 @@ export function Cadastros({ kind }: { kind: Kind }) {
   }
   return (
     <>
-      <PageHead title={names[0]}>
+      <TabHead title={names[0]}>
         {kind === "accounts" && (
           <button className="button" onClick={() => setTransfer(true)}>
             <ArrowLeftRight size={15} />
@@ -159,7 +159,7 @@ export function Cadastros({ kind }: { kind: Kind }) {
           <Plus size={15} />
           {names[2]}
         </button>
-      </PageHead>
+      </TabHead>
       {kind === "accounts" && (
         <div className="account-grid">
           {data.accounts

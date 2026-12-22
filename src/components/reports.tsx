@@ -11,6 +11,7 @@ import {
   type Group,
   money,
   monthLabel,
+  nextMonthDays,
   pending,
   projectCash,
   today,
@@ -42,6 +43,16 @@ export function CashFlow() {
   const now = today(),
     end = customPeriod ? period.end : addDays(now, horizon),
     cash = periodCash(data, period, account || undefined);
+  // Salaries leave on the 20th, so the next two are always in sight.
+  const [nextPayday, followingPayday] = nextMonthDays(20, 2, now);
+  const forecasts = [
+    { label: "Saldo previsto para o próximo dia 20", date: nextPayday },
+    { label: "Saldo previsto para o dia 20 seguinte", date: followingPayday },
+    { label: "Saldo previsto em 30 dias", date: addDays(now, 30) },
+  ].map((f) => ({
+    ...f,
+    value: projectCash(data, f.date, account || undefined, now),
+  }));
   const rows: {
     id: string;
     date: string;
@@ -138,17 +149,13 @@ export function CashFlow() {
               : "Todas as contas financeiras"
           }
         />
-        {[30, 60, 90].map((days) => (
+        {forecasts.map((f) => (
           <Metric
-            key={days}
-            label={`Saldo previsto em ${days} dias`}
-            value={money(projectCash(data, days, account || undefined))}
-            detail={`Até ${dateLabel(addDays(now, days))} · Contas futuras`}
-            tone={
-              projectCash(data, days, account || undefined) < 0
-                ? "red"
-                : undefined
-            }
+            key={f.label}
+            label={f.label}
+            value={money(f.value)}
+            detail={`Até ${dateLabel(f.date)} · Contas futuras`}
+            tone={f.value < 0 ? "red" : undefined}
           />
         ))}
       </div>
