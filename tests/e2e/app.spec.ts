@@ -325,7 +325,10 @@ test("CSV e backup completo preservam os dados", async ({ page }) => {
     .getByLabel("Buscar lançamentos", { exact: true })
     .fill("Importação de integração");
   await page
-    .getByRole("button", { name: "Importação de integração", exact: true })
+    .getByRole("button", {
+      name: "Abrir Importação de integração",
+      exact: true,
+    })
     .click();
   await expect(
     page.getByRole("dialog").locator("input[type=file]"),

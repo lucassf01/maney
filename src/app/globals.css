@@ -1178,18 +1178,6 @@ select {
 .table-footer > div > span {
   margin-right: 12px;
 }
-.batch-bar {
-  padding: 12px 20px;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  background: #f5f5f5;
-  border-top: 1px solid #e7e7e7;
-  font-size: 12px;
-}
-.batch-bar select {
-  font-size: 12px;
-}
 .row-selected td {
   background: #f8f8f8 !important;
 }
@@ -2748,15 +2736,6 @@ select {
     max-width: 100%;
     width: 100%;
   }
-  .batch-bar {
-    padding: 12px;
-    gap: 10px;
-    flex-wrap: wrap;
-    font-size: 11px;
-  }
-  .batch-bar select {
-    max-width: 210px;
-  }
   .recurrence-row {
     flex-wrap: wrap;
     gap: 10px;
@@ -3209,10 +3188,6 @@ select {
 .badge.pending {
   background: #f2f2f2;
   color: #606060;
-}
-.batch-bar {
-  background: var(--brand-soft);
-  border-color: #e1e1e1;
 }
 .row-selected td {
   background: #f5f5f5 !important;
@@ -3896,4 +3871,68 @@ select {
   .sidebar-collapsed .sidebar .brand-mini {
     display: block;
   }
+}
+
+/* Contas a pagar / receber: floating summary of the selected entries. */
+.selection-box {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 50;
+  width: 330px;
+  max-width: calc(100vw - 32px);
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 5px 30px #00000020;
+}
+.selection-summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.selection-summary span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.selection-summary strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+.selection-actions {
+  display: flex;
+  gap: 9px;
+  margin-top: 12px;
+}
+.selection-actions select {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+.selection-actions .button {
+  flex-shrink: 0;
+}
+/* Leaves room to scroll the last rows and the pagination above the box. */
+.ledger-panel.has-selection {
+  margin-bottom: 130px;
+}
+@media (max-width: 800px) {
+  .selection-box {
+    right: 16px;
+    bottom: 16px;
+  }
+  .data-table.ledger-table {
+    min-width: 900px;
+  }
+}
+.settle-form {
+  display: grid;
+  gap: 18px;
 }

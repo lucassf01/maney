@@ -4,10 +4,12 @@ import Link from "next/link";
 import {
   ArrowDownToLine,
   ArrowUpDown,
+  Check,
   ChevronLeft,
   ChevronRight,
   CreditCard,
   DollarSign,
+  Ellipsis,
   FileText,
   Pause,
   Play,
@@ -15,6 +17,7 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import {
   type Direction,
@@ -24,7 +27,9 @@ import {
   dateLabel,
   money,
   paid,
+  paymentMethodNames,
   pending,
+  settleEntries,
   status,
   today,
   generateRecurrences,
@@ -159,18 +164,10 @@ function EntryIndicators({
 export function EntryTable({
   entries,
   onOpen,
-  onRenew,
-  selected,
-  onSelect,
-  onSelectAll,
   showKind = false,
 }: {
   entries: Entry[];
   onOpen: (id: string) => void;
-  onRenew?: (recurrenceId: string) => void;
-  selected?: Set<string>;
-  onSelect?: (id: string) => void;
-  onSelectAll?: () => void;
   showKind?: boolean;
 }) {
   const { data } = useFinance();
@@ -179,19 +176,6 @@ export function EntryTable({
       <table className="data-table">
         <thead>
           <tr>
-            {selected && (
-              <th className="checkbox-cell">
-                <input
-                  type="checkbox"
-                  aria-label="Selecionar lançamentos desta página"
-                  checked={
-                    entries.length > 0 &&
-                    entries.every((e) => selected.has(e.id))
-                  }
-                  onChange={onSelectAll}
-                />
-              </th>
-            )}
             <th>Descrição</th>
             <th>Vencimento</th>
             <th>Categoria</th>
@@ -205,20 +189,7 @@ export function EntryTable({
         </thead>
         <tbody>
           {entries.map((e) => (
-            <tr
-              key={e.id}
-              className={selected?.has(e.id) ? "row-selected" : ""}
-            >
-              {selected && (
-                <td className="checkbox-cell">
-                  <input
-                    type="checkbox"
-                    checked={selected.has(e.id)}
-                    aria-label={`Selecionar ${e.description}`}
-                    onChange={() => onSelect?.(e.id)}
-                  />
-                </td>
-              )}
+            <tr key={e.id}>
               <td>
                 <div className="entry-title">
                   <button className="row-title" onClick={() => onOpen(e.id)}>
@@ -228,30 +199,10 @@ export function EntryTable({
                   {e.installment && (
                     <span className="installment">{e.installment}</span>
                   )}
-                  {e.recurrenceId &&
-                    (() => {
-                      const recurrence = data.recurrences.find(
-                        (r) => r.id === e.recurrenceId,
-                      );
-                      return (
-                        <>
-                          {isRecurrenceLastMonth(e, recurrence) && (
-                            <span className="recurrence-tag">último mês</span>
-                          )}
-                          {onRenew && (
-                            <button
-                              type="button"
-                              className="icon-button recurrence-refresh"
-                              aria-label={`Renovar recorrência de ${e.description}`}
-                              title="Renovar recorrência"
-                              onClick={() => onRenew(e.recurrenceId!)}
-                            >
-                              <RefreshCw size={14} />
-                            </button>
-                          )}
-                        </>
-                      );
-                    })()}
+                  {isRecurrenceLastMonth(
+                    e,
+                    data.recurrences.find((r) => r.id === e.recurrenceId),
+                  ) && <span className="recurrence-tag">último mês</span>}
                 </div>
                 <span className="cell-sub">
                   {showKind && (
@@ -298,11 +249,275 @@ export function EntryTable({
     </div>
   );
 }
+/** What is left to settle; cancelled entries show their original amount. */
+const openAmount = (e: Entry) => (e.cancelled ? e.amount : pending(e));
+
+function LedgerTable({
+  entries,
+  onOpen,
+  onRenew,
+  onSettle,
+  selected,
+  onSelect,
+  onSelectAll,
+}: {
+  entries: Entry[];
+  onOpen: (id: string) => void;
+  onRenew: (recurrenceId: string) => void;
+  onSettle: (id: string) => void;
+  selected: Set<string>;
+  onSelect: (id: string, range: boolean) => void;
+  onSelectAll: () => void;
+}) {
+  const { data, busy } = useFinance();
+  return (
+    <div className="table-scroll">
+      <table className="data-table ledger-table">
+        <thead>
+          <tr>
+            <th className="checkbox-cell">
+              <input
+                type="checkbox"
+                aria-label="Selecionar lançamentos desta página"
+                checked={entries.every((e) => selected.has(e.id))}
+                onChange={onSelectAll}
+              />
+            </th>
+            <th>Descrição</th>
+            <th>Categoria</th>
+            <th>Forma de pagamento</th>
+            <th>Vencimento</th>
+            <th>Situação</th>
+            <th className="number">Valor</th>
+            <th className="action-cell">
+              <span className="sr-only">Ações</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((e) => {
+            const contact = data.contacts.find(
+              (c) => c.id === e.contactId,
+            )?.name;
+            const settleLabel =
+              e.direction === "income"
+                ? "Dar baixa no recebimento"
+                : "Dar baixa no pagamento";
+            return (
+              <tr
+                key={e.id}
+                className={selected.has(e.id) ? "row-selected" : ""}
+                onMouseDown={(event) => {
+                  // Shift+click selects rows, not the text between them.
+                  if (event.shiftKey) event.preventDefault();
+                }}
+                onClickCapture={(event) => {
+                  // The checkbox handles Shift in its own change event.
+                  if (
+                    !event.shiftKey ||
+                    event.target instanceof HTMLInputElement
+                  )
+                    return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onSelect(e.id, true);
+                }}
+              >
+                <td className="checkbox-cell">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(e.id)}
+                    aria-label={`Selecionar ${e.description}`}
+                    onChange={(event) =>
+                      onSelect(
+                        e.id,
+                        (event.nativeEvent as MouseEvent).shiftKey === true,
+                      )
+                    }
+                  />
+                </td>
+                <td>
+                  <div className="entry-title">
+                    <button className="row-title" onClick={() => onOpen(e.id)}>
+                      {contact ?? e.description}
+                    </button>
+                    <EntryIndicators entry={e} />
+                    {e.installment && (
+                      <span className="installment">{e.installment}</span>
+                    )}
+                    {e.recurrenceId && (
+                      <>
+                        {isRecurrenceLastMonth(
+                          e,
+                          data.recurrences.find((r) => r.id === e.recurrenceId),
+                        ) && <span className="recurrence-tag">último mês</span>}
+                        <button
+                          type="button"
+                          className="icon-button recurrence-refresh"
+                          aria-label={`Renovar recorrência de ${e.description}`}
+                          title="Renovar recorrência"
+                          onClick={() => onRenew(e.recurrenceId!)}
+                        >
+                          <RefreshCw size={14} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  <span className="cell-sub">
+                    {contact
+                      ? e.description
+                      : e.service || "Geral / administrativo"}
+                  </span>
+                </td>
+                <td className="category-cell">
+                  {categoryLabel(data.categories, e.categoryId) ??
+                    "Sem categoria"}
+                </td>
+                <td className="muted">
+                  {e.paymentMethod ? paymentMethodNames[e.paymentMethod] : "—"}
+                </td>
+                <td>
+                  <span className={status(e) === "Atrasado" ? "text-red" : ""}>
+                    {dateLabel(e.dueDate)}
+                  </span>
+                </td>
+                <td>
+                  <StatusBadge entry={e} />
+                </td>
+                <td className="number amount">
+                  {money(openAmount(e))}
+                  {openAmount(e) !== e.amount && (
+                    <span className="cell-sub">de {money(e.amount)}</span>
+                  )}
+                </td>
+                <td>
+                  <div className="row-actions">
+                    {pending(e) > 0 && (
+                      <button
+                        className="icon-button"
+                        aria-label={`${settleLabel} de ${e.description}`}
+                        title={settleLabel}
+                        disabled={busy}
+                        onClick={() => onSettle(e.id)}
+                      >
+                        <Check size={16} />
+                      </button>
+                    )}
+                    <button
+                      className="icon-button"
+                      aria-label={`Abrir ${e.description}`}
+                      title="Abrir lançamento"
+                      onClick={() => onOpen(e.id)}
+                    >
+                      <Ellipsis size={16} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SettleSheet({
+  entries,
+  direction,
+  onClose,
+  onSettled,
+}: {
+  entries: Entry[];
+  direction: Direction;
+  onClose: () => void;
+  onSettled: () => void;
+}) {
+  const { data, update, busy } = useFinance();
+  const [error, setError] = useState("");
+  const single = entries.length === 1 ? entries[0] : undefined;
+  const total = entries.reduce((s, e) => s + pending(e), 0);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    const f = new FormData(event.currentTarget);
+    const date = String(f.get("date")),
+      account = String(f.get("accountId")),
+      ids = entries.map((e) => e.id);
+    try {
+      // Validate first so problems show up here, next to the fields.
+      settleEntries(data, ids, date, account);
+      const ok = await update(
+        (d) => settleEntries(d, ids, date, account),
+        `${single ? "Baixa registrada" : `${ids.length} baixas registradas`}. Veja em Caixas e bancos.`,
+      );
+      if (ok) onSettled();
+      else setError("Não foi possível registrar a baixa. Tente novamente.");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <Sheet
+      title={
+        single ? "Dar baixa" : `Dar baixa em ${entries.length} lançamentos`
+      }
+      subtitle={
+        single?.description ??
+        "O valor pendente de cada lançamento será baixado por completo."
+      }
+      onClose={onClose}
+    >
+      <form className="entry-form settle-form" onSubmit={submit}>
+        <p>
+          {direction === "income" ? "Total a receber" : "Total a pagar"}:{" "}
+          <b>{money(total)}</b>
+        </p>
+        <Field
+          label={
+            direction === "income" ? "Data do recebimento" : "Data do pagamento"
+          }
+        >
+          <input
+            name="date"
+            type="date"
+            required
+            max={today()}
+            defaultValue={today()}
+          />
+        </Field>
+        <Field label="Conta financeira">
+          <select name="accountId" defaultValue={single?.accountId ?? ""}>
+            {!single && <option value="">Conta de cada lançamento</option>}
+            {data.accounts
+              .filter((a) => !a.archived || a.id === single?.accountId)
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+          </select>
+        </Field>
+        <FormError text={error} />
+        <div className="inline-actions">
+          <button className="button" type="button" onClick={onClose}>
+            Voltar
+          </button>
+          <button className="button primary" disabled={busy}>
+            <Check size={15} />
+            Confirmar baixa
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
 export function Ledger({ direction }: { direction: Direction }) {
   const { data, period, update, busy } = useFinance();
   const [tab, setTab] = useState("entries"),
     [search, setSearch] = useState(""),
-    [filterStatus, setFilterStatus] = useState("all"),
+    [filterStatus, setFilterStatus] = useState("open"),
     [category, setCategory] = useState(""),
     [contact, setContact] = useState(""),
     [dollarOnly, setDollarOnly] = useState(false),
@@ -311,6 +526,8 @@ export function Ledger({ direction }: { direction: Direction }) {
     [page, setPage] = useState(0),
     [filters, setFilters] = useState(false),
     [selection, setSelection] = useState<Set<string>>(new Set()),
+    [anchor, setAnchor] = useState<string | null>(null),
+    [settling, setSettling] = useState<string[] | null>(null),
     [renewal, setRenewal] = useState<string | null>(null),
     [drawer, setDrawer] = useState<{
       id?: string;
@@ -320,7 +537,7 @@ export function Ledger({ direction }: { direction: Direction }) {
   useEffect(() => {
     setAllMonths(false);
     setPage(0);
-    setSelection(new Set());
+    clearSelection();
   }, [period.start, period.end]);
   const monthEntries = data.entries.filter(
     (e) =>
@@ -339,18 +556,17 @@ export function Ledger({ direction }: { direction: Direction }) {
             (!category || categoryIds.has(e.categoryId)) &&
             (!contact || e.contactId === contact) &&
             (!dollarOnly || e.currency === "USD") &&
-            (filterStatus === "all"
-              ? !e.cancelled
-              : filterStatus === "open"
-                ? pending(e) > 0
-                : filterStatus === "overdue"
-                  ? status(e) === "Atrasado"
-                  : filterStatus === "paid"
-                    ? !e.cancelled && pending(e) === 0
-                    : !!e.cancelled),
+            // Settled entries live only in the Caixas e bancos statement.
+            (filterStatus === "open"
+              ? pending(e) > 0
+              : filterStatus === "overdue"
+                ? status(e) === "Atrasado"
+                : !!e.cancelled),
         )
         .sort((a, b) =>
-          sort ? b.amount - a.amount : a.dueDate.localeCompare(b.dueDate),
+          sort
+            ? openAmount(b) - openAmount(a)
+            : a.dueDate.localeCompare(b.dueDate),
         ),
     [
       monthEntries,
@@ -370,20 +586,40 @@ export function Ledger({ direction }: { direction: Direction }) {
   const reset = (fn: () => void) => {
     fn();
     setPage(0);
-    setSelection(new Set());
+    clearSelection();
   };
   const overdue = monthEntries
       .filter((e) => status(e) === "Atrasado")
       .reduce((s, e) => s + pending(e), 0),
     outstanding = monthEntries.reduce((s, e) => s + pending(e), 0),
     settled = monthEntries.reduce((s, e) => s + paid(e), 0);
-  const select = (id: string) =>
-    setSelection((s) => {
-      const next = new Set(s);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const selectedEntries = visible.filter((e) => selection.has(e.id)),
+    settleable = selectedEntries.filter((e) => pending(e) > 0);
+  const settlingEntries = settling
+    ? data.entries.filter((e) => settling.includes(e.id))
+    : [];
+  // Shift extends the selection from the last selected row to this one.
+  const select = (id: string, range: boolean) => {
+    const next = new Set(selection);
+    if (next.has(id)) {
+      next.delete(id);
+      setAnchor(null);
+    } else {
+      const to = visible.findIndex((e) => e.id === id),
+        from = range ? visible.findIndex((e) => e.id === anchor) : -1;
+      if (from < 0) next.add(id);
+      else
+        visible
+          .slice(Math.min(from, to), Math.max(from, to) + 1)
+          .forEach((e) => next.add(e.id));
+      setAnchor(id);
+    }
+    setSelection(next);
+  };
+  const clearSelection = () => {
+    setSelection(new Set());
+    setAnchor(null);
+  };
   async function toggleRecurrence(id: string) {
     await update((d) => {
       const r = d.recurrences.find((r) => r.id === id)!;
@@ -446,7 +682,7 @@ export function Ledger({ direction }: { direction: Direction }) {
         <Metric
           label={income ? "Recebido" : "Pago"}
           value={money(settled)}
-          detail="Baixas destes lançamentos"
+          detail="Detalhes em Caixas e bancos"
           tone="green"
         />
         <Metric
@@ -463,7 +699,7 @@ export function Ledger({ direction }: { direction: Direction }) {
           onClick={() => setTab("entries")}
         >
           Lançamentos{" "}
-          <span>{monthEntries.filter((e) => !e.cancelled).length}</span>
+          <span>{monthEntries.filter((e) => pending(e) > 0).length}</span>
         </button>
         <button
           className={tab === "recurrences" ? "active" : ""}
@@ -476,7 +712,9 @@ export function Ledger({ direction }: { direction: Direction }) {
         </button>
       </div>
       {tab === "entries" ? (
-        <section className="panel ledger-panel">
+        <section
+          className={`panel ledger-panel ${selectedEntries.length ? "has-selection" : ""}`}
+        >
           <div className="table-toolbar">
             <div className="search-field">
               <Search size={16} />
@@ -493,10 +731,8 @@ export function Ledger({ direction }: { direction: Direction }) {
                 value={filterStatus}
                 onChange={(e) => reset(() => setFilterStatus(e.target.value))}
               >
-                <option value="all">Todas as situações</option>
                 <option value="open">Em aberto</option>
                 <option value="overdue">Em atraso</option>
-                <option value="paid">{income ? "Recebidas" : "Pagas"}</option>
                 <option value="cancelled">Canceladas</option>
               </select>
               <button
@@ -549,9 +785,7 @@ export function Ledger({ direction }: { direction: Direction }) {
                 <input
                   type="checkbox"
                   checked={dollarOnly}
-                  onChange={(e) =>
-                    reset(() => setDollarOnly(e.target.checked))
-                  }
+                  onChange={(e) => reset(() => setDollarOnly(e.target.checked))}
                 />
                 Somente lançamentos em dólar
               </label>
@@ -572,61 +806,12 @@ export function Ledger({ direction }: { direction: Direction }) {
               </button>
             </div>
           )}
-          {selection.size > 0 && (
-            <div className="batch-bar">
-              <strong>{selection.size} selecionado(s)</strong>
-              <select
-                aria-label="Categorizar selecionados"
-                value=""
-                disabled={busy}
-                onChange={async (e) => {
-                  const categoryId = e.target.value;
-                  if (categoryId) {
-                    await update(
-                      (d) => ({
-                        ...d,
-                        entries: d.entries.map((x) =>
-                          selection.has(x.id)
-                            ? {
-                                ...x,
-                                categoryId,
-                                history: [
-                                  ...x.history,
-                                  audit("Categoria alterada em lote."),
-                                ],
-                              }
-                            : x,
-                        ),
-                      }),
-                      "Categorias atualizadas.",
-                    );
-                    setSelection(new Set());
-                  }
-                }}
-              >
-                <option value="">Alterar categoria…</option>
-                {categoryOptions(
-                  data.categories,
-                  (c) => c.direction === direction && !c.archived,
-                ).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="text-button"
-                onClick={() => setSelection(new Set())}
-              >
-                Limpar seleção
-              </button>
-            </div>
-          )}
           {rows.length ? (
-            <EntryTable
+            <LedgerTable
               entries={rows}
               onOpen={(id) => setDrawer({ id })}
               onRenew={(recurrenceId) => setRenewal(recurrenceId)}
+              onSettle={(id) => setSettling([id])}
               selected={selection}
               onSelect={select}
               onSelectAll={() =>
@@ -642,7 +827,7 @@ export function Ledger({ direction }: { direction: Direction }) {
           ) : (
             <Empty
               title="Nenhum lançamento encontrado"
-              text="Ajuste os filtros ou cadastre um lançamento para começar."
+              text={`Ajuste os filtros ou cadastre um lançamento. Os já ${income ? "recebidos" : "pagos"} ficam em Caixas e bancos.`}
               action={
                 <button className="button" onClick={() => setDrawer({})}>
                   <Plus size={15} />
@@ -654,7 +839,7 @@ export function Ledger({ direction }: { direction: Direction }) {
           <div className="table-footer">
             <span>
               {visible.length} lançamento(s) · Total de{" "}
-              {money(visible.reduce((s, e) => s + e.amount, 0))}
+              {money(visible.reduce((s, e) => s + openAmount(e), 0))}
             </span>
             <div>
               <span>
@@ -750,6 +935,97 @@ export function Ledger({ direction }: { direction: Direction }) {
             passados são preservados.
           </div>
         </section>
+      )}
+      {tab === "entries" && selectedEntries.length > 0 && (
+        <section
+          className="selection-box"
+          aria-label="Lançamentos selecionados"
+        >
+          <div className="selection-summary">
+            <div aria-live="polite">
+              <span>
+                {selectedEntries.length}{" "}
+                {selectedEntries.length === 1 ? "selecionado" : "selecionados"}
+              </span>
+              <strong>
+                {money(selectedEntries.reduce((s, e) => s + openAmount(e), 0))}
+              </strong>
+            </div>
+            <button
+              className="icon-button"
+              aria-label="Limpar seleção"
+              title="Limpar seleção"
+              onClick={clearSelection}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div className="selection-actions">
+            <select
+              aria-label="Categorizar selecionados"
+              value=""
+              disabled={busy}
+              onChange={async (e) => {
+                const categoryId = e.target.value;
+                if (categoryId) {
+                  const ok = await update(
+                    (d) => ({
+                      ...d,
+                      entries: d.entries.map((x) =>
+                        selection.has(x.id)
+                          ? {
+                              ...x,
+                              categoryId,
+                              history: [
+                                ...x.history,
+                                audit("Categoria alterada em lote."),
+                              ],
+                            }
+                          : x,
+                      ),
+                    }),
+                    "Categorias atualizadas.",
+                  );
+                  if (ok) clearSelection();
+                }
+              }}
+            >
+              <option value="">Alterar categoria…</option>
+              {categoryOptions(
+                data.categories,
+                (c) => c.direction === direction && !c.archived,
+              ).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            {settleable.length > 0 && (
+              <button
+                className="button primary"
+                disabled={busy}
+                onClick={() => setSettling(settleable.map((e) => e.id))}
+              >
+                <Check size={15} />
+                Dar baixa
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+      {settling && (
+        <SettleSheet
+          entries={settlingEntries}
+          direction={direction}
+          onClose={() => setSettling(null)}
+          onSettled={() => {
+            const next = new Set(selection);
+            settling.forEach((id) => next.delete(id));
+            setSelection(next);
+            setAnchor(null);
+            setSettling(null);
+          }}
+        />
       )}
       {drawer && (
         <EntryDrawer

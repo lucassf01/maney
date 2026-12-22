@@ -24,6 +24,7 @@ import {
   pending,
   parseMoney,
   reversePayment,
+  paymentMethodNames,
   settle,
   today,
   uid,
@@ -863,11 +864,7 @@ export function EntryDrawer({
                     [
                       "Forma de pagamento",
                       entry.paymentMethod
-                        ? {
-                            credit_card: "Cartão de crédito",
-                            boleto: "Boleto",
-                            pix: "PIX",
-                          }[entry.paymentMethod]
+                        ? paymentMethodNames[entry.paymentMethod]
                         : "Não informado",
                     ],
                     ["Total baixado", money(paid(entry))],

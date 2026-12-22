@@ -17,6 +17,7 @@ import {
   renewRecurrence,
   reversePayment,
   settle,
+  settleEntries,
   today,
   validateData,
   type Entry,
@@ -245,10 +246,10 @@ test("Subcategorias aparecem sob a categoria pai e somam na mesma linha da DRE",
     categoryLabel(data.categories, "dev-app"),
     "Desenvolvimento de software › Aplicativos",
   );
-  assert.deepEqual(
-    [...categoryFamily(data.categories, "dev")].sort(),
-    ["dev", "dev-app"],
-  );
+  assert.deepEqual([...categoryFamily(data.categories, "dev")].sort(), [
+    "dev",
+    "dev-app",
+  ]);
   const options = categoryOptions(
     data.categories,
     (c) => c.direction === "income",
@@ -293,4 +294,38 @@ test("Importação aceita o caminho Categoria › Subcategoria", () => {
   const result = previewImport(rows, mapping, data);
   assert.deepEqual(result.errors, []);
   assert.equal(result.entries[0].categoryId, "dev-app");
+});
+test("Baixa em lote quita só o saldo pendente dos selecionados, na conta de cada um", () => {
+  const { data, entry } = fixture();
+  const partial = settle(
+    { ...entry, id: "partial", accountId: "inter" },
+    100,
+    today(),
+    "inter",
+  );
+  data.entries = [
+    { ...entry, accountId: "nubank" },
+    partial,
+    { ...entry, id: "other" },
+    { ...entry, id: "cancelled", cancelled: true },
+  ];
+  const ids = [entry.id, "partial", "cancelled"];
+  const [first, second, other, cancelled] = settleEntries(
+    data,
+    ids,
+    today(),
+  ).entries;
+  assert.equal(pending(first), 0);
+  assert.equal(first.payments[0].accountId, "nubank");
+  assert.equal(pending(second), 0);
+  assert.equal(second.payments[1].amount, entry.amount - 100);
+  assert.equal(second.payments[1].accountId, "inter");
+  assert.equal(other.payments.length, 0);
+  assert.equal(cancelled.payments.length, 0);
+  assert.equal(
+    settleEntries(data, ids, today(), "inter").entries[0].payments[0].accountId,
+    "inter",
+  );
+  assert.throws(() => settleEntries(data, ids, "2019-12-31"), /saldo inicial/);
+  assert.throws(() => settleEntries(data, ids, today(), "x"), /conta/);
 });

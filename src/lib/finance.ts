@@ -116,6 +116,11 @@ export const groupNames: Record<Group, string> = {
   financialExpense: "Despesas financeiras",
   excluded: "Fora da DRE",
 };
+export const paymentMethodNames: Record<PaymentMethod, string> = {
+  credit_card: "Cartão de crédito",
+  boleto: "Boleto",
+  pix: "PIX",
+};
 export const uid = () => crypto.randomUUID();
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, "pt-BR");
@@ -265,6 +270,37 @@ export function settle(
         `${entry.direction === "income" ? "Recebimento" : "Pagamento"} de ${money(amount)} registrado em ${dateLabel(date)}.`,
       ),
     ],
+  };
+}
+
+/**
+ * Settles the whole pending amount of several entries at once, all or nothing.
+ * Without an account, each entry uses its own. Already settled entries are kept.
+ */
+export function settleEntries(
+  data: FinanceData,
+  ids: Iterable<string>,
+  date: string,
+  accountId?: string,
+): FinanceData {
+  const selected = new Set(ids);
+  return {
+    ...data,
+    entries: data.entries.map((e) => {
+      if (!selected.has(e.id) || !pending(e)) return e;
+      const account = data.accounts.find(
+        (a) => a.id === (accountId || e.accountId),
+      );
+      if (!account)
+        throw new Error(
+          `Escolha uma conta financeira para “${e.description}”.`,
+        );
+      try {
+        return settle(e, pending(e), date, account.id, account.openingDate);
+      } catch (error) {
+        throw new Error(`${e.description}: ${(error as Error).message}`);
+      }
+    }),
   };
 }
 
