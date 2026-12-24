@@ -1575,6 +1575,72 @@ select {
     opacity: 1;
   }
 }
+.sheet.centered {
+  inset: 0;
+  margin: auto;
+  width: 440px;
+  max-width: calc(100% - 32px);
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 40px #0000001a;
+}
+.sheet.centered[open] {
+  animation-name: dialog-enter;
+}
+@keyframes dialog-enter {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.scope-options {
+  display: grid;
+  gap: 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.scope-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.scope-option:hover {
+  border-color: var(--border-hover);
+}
+.scope-option:has(input:checked) {
+  border-color: var(--text);
+  background: var(--subtle);
+}
+.scope-option input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  margin: 2px 0 0;
+}
+.scope-option span {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.scope-option small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

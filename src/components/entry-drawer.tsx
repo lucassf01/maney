@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -15,7 +15,11 @@ import {
   type Currency,
   type Direction,
   type Entry,
+  type EntryValues,
   type Recurrence,
+  type RecurringEditScope,
+  changedValues,
+  editRecurringEntries,
   makeInstallments,
   generateRecurrences,
   money,
@@ -39,6 +43,86 @@ import {
 import { useFinance } from "./provider";
 import { Field, FormError, Sheet, StatusBadge } from "./ui";
 
+type EditScope = "one" | RecurringEditScope;
+
+/** Asks which occurrences of a recurrence an edit applies to. */
+function EditScopeDialog({
+  dueDate,
+  changes,
+  busy,
+  onConfirm,
+  onClose,
+}: {
+  dueDate: string;
+  changes: Partial<EntryValues>;
+  busy: boolean;
+  onConfirm: (scope: EditScope) => void;
+  onClose: () => void;
+}) {
+  const [scope, setScope] = useState<EditScope>("one");
+  const first = useRef<HTMLInputElement>(null);
+  // Runs after the sheet opens, which would leave the focus on its close button.
+  useEffect(() => first.current?.focus(), []);
+  const options: [EditScope, string, string][] = [
+    ["one", "Apenas este", `Só o lançamento de ${dateLabel(dueDate)}.`],
+    ["next", "Este e os próximos", "Os lançamentos anteriores não mudam."],
+    ["all", "Todos", "Inclui os lançamentos anteriores da recorrência."],
+  ];
+  const keepsSettled =
+    scope !== "one" &&
+    (["amount", "currency", "dueDate", "competence"] as const).some(
+      (key) => key in changes,
+    );
+  return (
+    <Sheet
+      centered
+      title="Editar lançamento recorrente"
+      subtitle="Onde aplicar as alterações?"
+      onClose={onClose}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onConfirm(scope);
+        }}
+      >
+        <fieldset className="scope-options" aria-label="Aplicar alterações em">
+          {options.map(([value, label, hint]) => (
+            <label className="scope-option" key={value}>
+              <input
+                type="radio"
+                name="scope"
+                value={value}
+                checked={scope === value}
+                ref={value === "one" ? first : undefined}
+                onChange={() => setScope(value)}
+              />
+              <span>
+                {label}
+                <small>{hint}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {keepsSettled && (
+          <p className="field-note" style={{ marginTop: 14 }}>
+            Os outros lançamentos que já têm baixa mantêm valor, moeda e datas.
+          </p>
+        )}
+        <div className="form-footer">
+          <button type="button" className="button" onClick={onClose}>
+            Voltar
+          </button>
+          <button className="button primary" disabled={busy}>
+            <Check size={15} />
+            {busy ? "Salvando…" : "Aplicar"}
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
 export function EntryDrawer({
   id,
   direction = "expense",
@@ -54,12 +138,19 @@ export function EntryDrawer({
 }) {
   const { data, update, busy } = useFinance();
   const entry = data.entries.find((e) => e.id === id),
-    recurrence = data.recurrences.find((r) => r.id === recurrenceId);
+    recurrence = data.recurrences.find((r) => r.id === recurrenceId),
+    series =
+      entry?.recurrenceId &&
+      data.recurrences.find((r) => r.id === entry.recurrenceId);
   const [editing, setEditing] = useState(!entry),
     [tab, setTab] = useState("details"),
     [error, setError] = useState(""),
     [payOpen, setPayOpen] = useState(false),
     [confirm, setConfirm] = useState(false),
+    [scopeEdit, setScopeEdit] = useState<{
+      values: EntryValues;
+      changes: Partial<EntryValues>;
+    } | null>(null),
     [occurrence, setOccurrence] = useState(
       recurrence || recurring ? "recurrence" : "once",
     ),
@@ -86,6 +177,9 @@ export function EntryDrawer({
   const methodChoices = paymentMethods(data).filter(
     (m) => !m.archived || m.id === base?.paymentMethod,
   );
+  const initialMethod =
+    base?.paymentMethod ||
+    (methodChoices.find((m) => m.id === "credit_card") ?? methodChoices[0])?.id;
   const calculatedRecurrenceEndDate =
     recurrenceEndMode === "repetitions" &&
     Number(repetitions) > 0 &&
@@ -103,6 +197,40 @@ export function EntryDrawer({
         year: "numeric",
       }).format(new Date(`${calculatedRecurrenceEndDate}T12:00:00Z`))
     : "";
+  async function saveEntry(
+    id: string,
+    { values, changes }: NonNullable<typeof scopeEdit>,
+    scope: EditScope,
+  ) {
+    const ok = await update(
+      (d) =>
+        scope === "one"
+          ? {
+              ...d,
+              entries: d.entries.map((e) =>
+                e.id === id
+                  ? {
+                      ...e,
+                      ...values,
+                      history: [
+                        ...e.history,
+                        audit("Dados do lançamento atualizados."),
+                      ],
+                    }
+                  : e,
+              ),
+            }
+          : editRecurringEntries(d, id, changes, scope),
+      scope === "one"
+        ? "Alterações salvas."
+        : scope === "next"
+          ? "Alterações salvas neste e nos próximos lançamentos."
+          : "Alterações salvas em todos os lançamentos.",
+    );
+    // On failure, the drawer stays open so nothing typed is lost.
+    setScopeEdit(null);
+    if (ok) onClose();
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -128,7 +256,7 @@ export function EntryDrawer({
         if (ok) onClose();
         return;
       }
-      const values = {
+      const values: EntryValues = {
         direction: kind,
         description: str("description").trim(),
         amount: parseMoney(str("amount")),
@@ -146,6 +274,24 @@ export function EntryDrawer({
       validateEntry(values);
       if (entry && values.amount < paid(entry))
         throw new Error("O valor não pode ser menor que o total já baixado.");
+      if (entry) {
+        // Compare with what the form showed, not with fields left unset.
+        const edit = {
+          values,
+          changes: changedValues(
+            {
+              ...entry,
+              currency: entry.currency ?? "BRL",
+              paymentMethod: initialMethod,
+              notes: entry.notes.replace(/\r\n?/g, "\n"),
+            },
+            values,
+          ),
+        };
+        if (series && Object.keys(edit.changes).length) setScopeEdit(edit);
+        else await saveEntry(entry.id, edit, "one");
+        return;
+      }
       const installments = Number(str("installments") || 1);
       const recurrenceEndDateValue =
         occurrence === "recurrence"
@@ -194,22 +340,6 @@ export function EntryDrawer({
               ),
             });
           }
-          if (entry)
-            return {
-              ...d,
-              entries: d.entries.map((e) =>
-                e.id === entry.id
-                  ? {
-                      ...e,
-                      ...values,
-                      history: [
-                        ...e.history,
-                        audit("Dados do lançamento atualizados."),
-                      ],
-                    }
-                  : e,
-              ),
-            };
           if (occurrence === "recurrence") {
             const r: Recurrence = {
               ...values,
@@ -234,7 +364,7 @@ export function EntryDrawer({
             ],
           };
         },
-        entry || recurrence ? "Alterações salvas." : "Lançamento criado.",
+        recurrence ? "Alterações salvas." : "Lançamento criado.",
       );
       if (ok) onClose();
     } catch (e) {
@@ -498,14 +628,7 @@ export function EntryDrawer({
                   </select>
                 </Field>
                 <Field label="Forma de pagamento">
-                  <select
-                    name="paymentMethod"
-                    defaultValue={
-                      base?.paymentMethod ??
-                      methodChoices.find((m) => m.id === "credit_card")?.id ??
-                      methodChoices[0]?.id
-                    }
-                  >
+                  <select name="paymentMethod" defaultValue={initialMethod}>
                     {methodChoices.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -890,10 +1013,10 @@ export function EntryDrawer({
                     vencimento.
                   </p>
                 )}
-                {entry.recurrenceId && (
+                {series && (
                   <p className="note">
-                    Gerado por recorrência. Editar este lançamento altera apenas
-                    esta ocorrência.
+                    Gerado por recorrência. Ao salvar uma edição, você escolhe
+                    se ela vale só para este, para os próximos ou para todos.
                   </p>
                 )}
                 {entry.notes && (
@@ -1052,6 +1175,15 @@ export function EntryDrawer({
             )}
           </>
         )
+      )}
+      {entry && scopeEdit && (
+        <EditScopeDialog
+          dueDate={entry.dueDate}
+          changes={scopeEdit.changes}
+          busy={busy}
+          onConfirm={(scope) => saveEntry(entry.id, scopeEdit, scope)}
+          onClose={() => setScopeEdit(null)}
+        />
       )}
     </Sheet>
   );

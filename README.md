@@ -26,7 +26,7 @@ Para rodar `pnpm exec playwright test`, mantenha o app em execução com um proj
 - Visão geral com indicadores coloridos, próximas contas a pagar e receber e atrasos destacados. Barra lateral recolhível com estado persistido.
 - Contas a pagar e receber: cadastro, edição, duplicação, cancelamento e reabertura, filtros, paginação e categorização em lote.
 - Baixas totais e parciais, com data efetiva, conta e estorno.
-- Recorrências mensais e anuais com pausa, retomada e edição das ocorrências futuras. Geração até 90 dias à frente ao abrir o app ou salvar uma recorrência.
+- Recorrências mensais e anuais com pausa, retomada e edição das ocorrências futuras. Ao editar um lançamento recorrente, a alteração pode valer só para ele, para os próximos ou para todos. Geração até 90 dias à frente ao abrir o app ou salvar uma recorrência.
 - Parcelamento com divisão exata em centavos e competência preservada.
 - Anexos PDF/PNG/JPG/WebP até 2 MB, máximo de 5 por lançamento; observações e histórico.
 - Fluxo de caixa realizado e saldo previsto para os dois próximos dias 20 e para 30 dias. A projeção não assume recebimento automático de contas vencidas ou com vencimento hoje.

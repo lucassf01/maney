@@ -4,6 +4,8 @@ import {
   accountBalance,
   addMonths,
   cashMonth,
+  changedValues,
+  editRecurringEntries,
   categoryFamily,
   categoryLabel,
   categoryOptions,
@@ -381,4 +383,169 @@ test("Formas de pagamento personalizadas são validadas e as padrão seguem vale
   assert.equal(paymentMethodName(data, "cash"), "Dinheiro");
   data.paymentMethods = [{ id: "cash", name: "" }];
   assert.throws(() => validateData(data));
+});
+
+function series(endDate = "2025-06-10") {
+  const { data, entry } = fixture();
+  data.entries = [];
+  data.recurrences = [
+    {
+      ...entry,
+      id: "r",
+      dueDate: "2025-01-10",
+      competence: "2025-01-01",
+      frequency: "monthly",
+      endDate,
+      paused: false,
+    },
+  ];
+  const generated = generateRecurrences(data);
+  // January is settled, so it keeps its amount and dates in every scope.
+  generated.entries[0] = settle(
+    generated.entries[0],
+    100000,
+    "2025-01-10",
+    "nubank",
+  );
+  return generated;
+}
+const byDue = (data: FinanceData) =>
+  data.entries.slice().sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
+test("Editar os próximos preserva as ocorrências anteriores e atualiza a recorrência", () => {
+  const data = series();
+  data.entries[4] = { ...data.entries[4], notes: "Ajuste próprio" };
+  const next = editRecurringEntries(
+    data,
+    "r:2025-03-10",
+    { amount: 120000, description: "Novo plano" },
+    "next",
+  );
+  validateData(next);
+  assert.deepEqual(
+    byDue(next).map((e) => e.amount),
+    [100000, 100000, 120000, 120000, 120000, 120000],
+  );
+  assert.equal(next.entries[1].description, "Projeto de software");
+  assert.equal(next.entries[4].notes, "Ajuste próprio");
+  assert.equal(next.recurrences[0].amount, 120000);
+  assert.equal(next.recurrences[0].description, "Novo plano");
+  assert.equal(next.recurrences[0].dueDate, "2025-01-10");
+});
+test("Editar todos alcança as anteriores, mas mantém o valor das que já têm baixa", () => {
+  const next = editRecurringEntries(
+    series(),
+    "r:2025-03-10",
+    { amount: 120000, description: "Novo plano" },
+    "all",
+  );
+  validateData(next);
+  assert.deepEqual(
+    byDue(next).map((e) => e.amount),
+    [100000, 120000, 120000, 120000, 120000, 120000],
+  );
+  assert.ok(next.entries.every((e) => e.description === "Novo plano"));
+  assert.equal(pending(next.entries[0]), 0);
+});
+test("Mudar o vencimento em série desloca as datas sem duplicar ocorrências", () => {
+  const following = editRecurringEntries(
+    series(),
+    "r:2025-03-10",
+    { dueDate: "2025-03-31" },
+    "next",
+  );
+  validateData(following);
+  assert.deepEqual(
+    byDue(following).map((e) => e.dueDate),
+    [
+      "2025-01-10",
+      "2025-02-10",
+      "2025-03-31",
+      "2025-04-30",
+      "2025-05-31",
+      "2025-06-30",
+    ],
+  );
+  assert.ok(
+    following.entries.every(
+      (e) => e.recurrenceId === following.recurrences[0].id,
+    ),
+  );
+  assert.deepEqual(
+    byDue(following).map((e) => e.competence.slice(0, 7)),
+    ["2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06"],
+  );
+  assert.equal(generateRecurrences(following).entries.length, 6);
+
+  // Moving into the month of an earlier occurrence must not collide with it.
+  const earlier = editRecurringEntries(
+    series(),
+    "r:2025-03-10",
+    { dueDate: "2025-02-10" },
+    "next",
+  );
+  validateData(earlier);
+  assert.equal(earlier.entries.length, 6);
+
+  const all = editRecurringEntries(
+    series(),
+    "r:2025-03-10",
+    { dueDate: "2025-03-15" },
+    "all",
+  );
+  validateData(all);
+  assert.deepEqual(
+    byDue(all).map((e) => e.dueDate),
+    [
+      "2025-01-10",
+      "2025-02-15",
+      "2025-03-15",
+      "2025-04-15",
+      "2025-05-15",
+      "2025-06-15",
+    ],
+  );
+  const again = editRecurringEntries(
+    all,
+    byDue(all)[3].id,
+    { dueDate: "2025-04-20" },
+    "all",
+  );
+  validateData(again);
+  assert.deepEqual(
+    byDue(again).map((e) => e.dueDate.slice(8)),
+    ["10", "20", "20", "20", "20", "20"],
+  );
+});
+test("Edição em série sem data final continua gerando ocorrências com os novos dados", () => {
+  const data = series("");
+  const count = data.entries.length;
+  const next = editRecurringEntries(
+    data,
+    "r:2025-03-10",
+    { dueDate: "2025-03-05", competence: "2025-02-01", amount: 5000 },
+    "next",
+  );
+  validateData(next);
+  const later = generateRecurrences(next, addMonths(today(), 12));
+  validateData(later);
+  assert.ok(later.entries.length > count);
+  const last = byDue(later).at(-1)!;
+  assert.equal(last.amount, 5000);
+  assert.equal(last.dueDate.slice(8), "05");
+  assert.equal(
+    addMonths(last.competence, 1).slice(0, 7),
+    last.dueDate.slice(0, 7),
+  );
+  assert.equal(
+    new Set(later.entries.map((e) => e.dueDate.slice(0, 7))).size,
+    later.entries.length,
+  );
+});
+test("Somente os campos alterados no formulário entram na edição em série", () => {
+  const { entry } = fixture();
+  assert.deepEqual(changedValues(entry, { ...entry, amount: 5 }), {
+    amount: 5,
+  });
+  assert.deepEqual(changedValues(entry, { ...entry }), {});
 });

@@ -31,12 +31,15 @@ export function Sheet({
   children,
   onClose,
   wide = false,
+  centered = false,
 }: {
   title: string;
   subtitle?: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  /** Shows a small window in the middle of the screen instead of a side panel. */
+  centered?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     close = useRef(onClose),
@@ -61,11 +64,16 @@ export function Sheet({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className={`sheet ${wide ? "wide" : ""}`}
+      className={`sheet ${wide ? "wide" : ""} ${centered ? "centered" : ""}`}
       onClick={(e) => {
+        if (e.target !== e.currentTarget) return;
+        const box = e.currentTarget.getBoundingClientRect();
         if (
-          e.target === e.currentTarget &&
-          e.clientX < e.currentTarget.getBoundingClientRect().left
+          e.clientX < box.left ||
+          (centered &&
+            (e.clientX > box.right ||
+              e.clientY < box.top ||
+              e.clientY > box.bottom))
         )
           onClose();
       }}
@@ -78,7 +86,7 @@ export function Sheet({
         <button
           className="icon-button"
           onClick={onClose}
-          aria-label="Fechar painel"
+          aria-label={centered ? "Fechar janela" : "Fechar painel"}
         >
           <X size={20} />
         </button>

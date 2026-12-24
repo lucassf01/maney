@@ -514,6 +514,126 @@ export function renewRecurrence(
   });
 }
 
+/** Fields of an entry that the edit form can change. */
+export type EntryValues = Omit<
+  Entry,
+  | "id"
+  | "payments"
+  | "attachments"
+  | "history"
+  | "cancelled"
+  | "recurrenceId"
+  | "installment"
+  | "importKey"
+>;
+export type RecurringEditScope = "next" | "all";
+
+/** Keeps only the values that differ from the ones the form started with. */
+export function changedValues(initial: EntryValues, values: EntryValues) {
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      ([key, value]) => initial[key as keyof EntryValues] !== value,
+    ),
+  ) as Partial<EntryValues>;
+}
+
+/** Date an occurrence was generated for, even if its due date was edited. */
+const occurrenceSlot = (e: Entry) => {
+  const slot = e.id.slice(e.id.lastIndexOf(":") + 1);
+  return validDate(slot) ? slot : e.dueDate;
+};
+const monthsBetween = (from: string, to: string) => {
+  const [y1, m1] = from.split("-").map(Number),
+    [y2, m2] = to.split("-").map(Number);
+  return (y2 - y1) * 12 + m2 - m1;
+};
+
+/**
+ * Applies the changes made to one occurrence to the following ones or to the
+ * whole series, and to the recurrence that generates the next ones. Only the
+ * changed fields are copied, so other individual edits survive. Occurrences
+ * that already have payments keep their amount and dates.
+ */
+export function editRecurringEntries(
+  data: FinanceData,
+  entryId: string,
+  changes: Partial<EntryValues>,
+  scope: RecurringEditScope,
+): FinanceData {
+  const entry = data.entries.find((e) => e.id === entryId);
+  if (!entry) throw new Error("Lançamento não encontrado.");
+  const recurrence = data.recurrences.find((r) => r.id === entry.recurrenceId);
+  if (!recurrence) throw new Error("Recorrência não encontrada.");
+  const { amount, currency, dueDate, competence, ...details } = changes;
+  const slot = occurrenceSlot(entry);
+  // A new due date restarts the series at the edited occurrence. The new id
+  // keeps the generator from matching or recreating occurrences of the old one.
+  const seriesId = dueDate ? uid() : recurrence.id;
+  const rule: Recurrence = { ...recurrence, ...details, id: seriesId };
+  if (amount !== undefined) rule.amount = amount;
+  if (currency) rule.currency = currency;
+  if (dueDate) {
+    rule.dueDate = dueDate;
+    rule.competence =
+      competence ??
+      addMonths(recurrence.competence, monthsBetween(recurrence.dueDate, slot));
+    const last = recurrenceLastOccurrence(recurrence);
+    if (recurrence.endDate)
+      rule.endDate = addMonths(
+        dueDate,
+        last ? Math.max(0, monthsBetween(slot, last)) : 0,
+      );
+  } else if (competence)
+    rule.competence = addMonths(
+      competence,
+      monthsBetween(slot, recurrence.dueDate),
+    );
+
+  const ids = new Set(data.entries.map((e) => e.id));
+  const entries = data.entries.map((e) => {
+    if (e.recurrenceId !== recurrence.id) return e;
+    const current = occurrenceSlot(e),
+      edited = e.id === entryId;
+    if (!edited && scope === "next" && current <= slot)
+      return { ...e, recurrenceId: seriesId };
+    const next: Entry = { ...e, ...details, recurrenceId: seriesId };
+    const offset = monthsBetween(slot, current);
+    if (edited || !paid(e)) {
+      if (amount !== undefined) next.amount = amount;
+      if (currency) next.currency = currency;
+      if (dueDate) next.dueDate = addMonths(dueDate, offset);
+      if (competence) next.competence = addMonths(competence, offset);
+    }
+    if (dueDate) {
+      const id = `${seriesId}:${addMonths(dueDate, offset)}`;
+      if (!ids.has(id)) {
+        ids.add(id);
+        next.id = id;
+      }
+    }
+    const touched = (Object.keys(changes) as (keyof EntryValues)[]).some(
+      (key) => next[key] !== e[key],
+    );
+    if (touched)
+      next.history = [
+        ...e.history,
+        audit(
+          edited
+            ? "Dados do lançamento atualizados."
+            : "Dados atualizados pela edição da recorrência.",
+        ),
+      ];
+    return next;
+  });
+  return generateRecurrences({
+    ...data,
+    entries,
+    recurrences: data.recurrences.map((r) =>
+      r.id === recurrence.id ? rule : r,
+    ),
+  });
+}
+
 export function makeInstallments(
   base: Omit<Entry, "id" | "payments" | "attachments" | "history">,
   count: number,
